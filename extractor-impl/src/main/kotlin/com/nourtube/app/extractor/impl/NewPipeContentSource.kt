@@ -1,14 +1,28 @@
 package com.nourtube.app.extractor.impl
 
 import com.nourtube.app.core.common.AppError
+import com.nourtube.app.core.common.NetworkFailureKind
 import com.nourtube.app.core.common.VpnState
 import com.nourtube.app.core.common.AppResult
+import com.nourtube.app.core.common.networkFailureHeadline
+import com.nourtube.app.core.common.networkFailureMessage
 import com.nourtube.app.core.model.Channel
 import com.nourtube.app.core.model.ChannelContent
+import com.nourtube.app.core.model.ChannelHeader
+import com.nourtube.app.core.model.ChannelHome
+import com.nourtube.app.core.model.ChannelPlaylist
+import com.nourtube.app.core.model.ChannelTabContent
+import com.nourtube.app.core.model.ChannelTabKind
 import com.nourtube.app.core.model.CommentItem
+import com.nourtube.app.core.model.PlaylistContent
 import com.nourtube.app.core.model.Video
 import com.nourtube.app.core.model.VideoDetails
 import com.nourtube.app.extractor.api.ContentSource
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -161,9 +175,22 @@ class NewPipeContentSource @Inject constructor(
      * itself still resolved fine, it just has nothing NewPipeExtractor's `Video` model can show.
      */
     override suspend fun fetchChannel(channelId: String): AppResult<ChannelContent> = withContext(Dispatchers.IO) {
+        // Bot-check cooldown (NourTube 4): a channel page is several YouTube requests of its own;
+        // while a bot verdict is standing, firing them only feeds the block. Fail fast with the
+        // same honest message the player shows. See StreamInfoCache's BOT_CHECK_COOLDOWN_MS.
+        if (streamInfoCache.isBotCheckCoolingDown()) {
+            return@withContext AppResult.Failure(
+                AppError(
+                    networkFailureMessage(NetworkFailureKind.BOT_CHECK, vpnState.isActive()),
+                    BotCheckCooldownException(),
+                    networkFailureHeadline(NetworkFailureKind.BOT_CHECK),
+                    NetworkFailureKind.BOT_CHECK,
+                ),
+            )
+        }
         try {
             val service = ServiceList.YouTube
-            val info = ChannelInfo.getInfo(service, channelId)
+            val info = channelInfo(channelId)
             // info.name is a Java-interop platform type -- see the class-level nullability note on
             // toVideo()'s handling of item.name for why this can't be trusted non-null.
             val name = info.name ?: return@withContext AppResult.Failure(
@@ -173,6 +200,10 @@ class NewPipeContentSource @Inject constructor(
                 id = channelId,
                 name = name,
                 avatarUrl = bestThumbnailUrl(info.avatars ?: emptyList()),
+                bannerUrl = bestThumbnailUrl(info.banners ?: emptyList()),
+                subscriberCount = info.subscriberCount,
+                description = info.description ?: "",
+                isVerified = info.isVerified,
             )
             val videosTab = (info.tabs ?: emptyList()).firstOrNull { tab ->
                 tab.contentFilters?.contains(ChannelTabs.VIDEOS) == true
@@ -195,6 +226,7 @@ class NewPipeContentSource @Inject constructor(
         } catch (e: IOException) {
             AppResult.Failure(AppError("Failed to fetch channel channelId=\"$channelId\"", e))
         } catch (e: ExtractionException) {
+            if (classifyExtractionFailure(e) == NetworkFailureKind.BOT_CHECK) streamInfoCache.noteBotCheck()
             AppResult.Failure(AppError("Failed to fetch channel channelId=\"$channelId\"", e))
         }
     }
@@ -310,6 +342,239 @@ class NewPipeContentSource @Inject constructor(
             viewCount = item.viewCount.takeIf { it >= 0 },
             uploadedText = item.textualUploadDate,
             uploadedAtMillis = uploadedAtMillis(item.uploadDate),
+        )
+    }
+
+    // ---------------------------------------------------------------------------
+    // NourTube 4: the tabbed channel page (header + Videos/Shorts/Live/Playlists)
+    // and the YouTube playlist screen. Everything below is additive: the legacy
+    // fetchChannel above keeps its exact contract for the subscriptions feed.
+    // ---------------------------------------------------------------------------
+
+    /** A [ChannelInfo] is reused for a few minutes: the header, fetchChannel and every tab's handler resolution all need the same payload, and re-asking YouTube for it per tab is exactly the request burst the bot-check work elsewhere in this file tries to avoid. */
+    private data class CachedChannelInfo(val info: ChannelInfo, val fetchedAtMs: Long)
+
+    private val channelInfoCache = mutableMapOf<String, CachedChannelInfo>()
+
+    /** A tab's pagination session: its link handler plus the opaque continuation [Page]. */
+    private data class TabSession(val handler: ListLinkHandler, var nextPage: Page?)
+
+    private val tabSessions = mutableMapOf<String, TabSession>()
+
+    /** Playlist pagination continuations, keyed by playlist URL. */
+    private val playlistNextPages = mutableMapOf<String, Page?>()
+
+    private fun channelInfo(channelId: String): ChannelInfo {
+        val now = System.currentTimeMillis()
+        synchronized(channelInfoCache) {
+            val hit = channelInfoCache[channelId]
+            if (hit != null && now - hit.fetchedAtMs < CHANNEL_INFO_TTL_MS) return hit.info
+        }
+        val info = ChannelInfo.getInfo(ServiceList.YouTube, channelId)
+        synchronized(channelInfoCache) { channelInfoCache[channelId] = CachedChannelInfo(info, now) }
+        return info
+    }
+
+    /** The bot-check cooldown as an [AppError], or null when extraction may proceed. */
+    private fun botCheckError(): AppError? =
+        if (streamInfoCache.isBotCheckCoolingDown()) {
+            AppError(
+                networkFailureMessage(NetworkFailureKind.BOT_CHECK, vpnState.isActive()),
+                BotCheckCooldownException(),
+                networkFailureHeadline(NetworkFailureKind.BOT_CHECK),
+                NetworkFailureKind.BOT_CHECK,
+            )
+        } else {
+            null
+        }
+
+    private fun noteBotCheckIfNeeded(error: Throwable) {
+        if (classifyExtractionFailure(error) == NetworkFailureKind.BOT_CHECK) streamInfoCache.noteBotCheck()
+    }
+
+    private fun tabKindOf(handler: ListLinkHandler): ChannelTabKind? {
+        val filters = handler.contentFilters ?: return null
+        return when {
+            filters.contains(ChannelTabs.VIDEOS) -> ChannelTabKind.VIDEOS
+            filters.contains(ChannelTabs.SHORTS) -> ChannelTabKind.SHORTS
+            filters.contains(ChannelTabs.LIVESTREAMS) -> ChannelTabKind.LIVESTREAMS
+            filters.contains(ChannelTabs.PLAYLISTS) -> ChannelTabKind.PLAYLISTS
+            else -> null
+        }
+    }
+
+    private fun tabSessionKey(channelId: String, tab: ChannelTabKind): String = "$channelId|${tab.name}"
+
+    /** Finds (and remembers) the link handler for [tab] on this channel, or null when the channel has no such tab. */
+    private fun resolveTabHandler(channelId: String, tab: ChannelTabKind): ListLinkHandler? {
+        val key = tabSessionKey(channelId, tab)
+        synchronized(tabSessions) { tabSessions[key]?.let { return it.handler } }
+        val info = channelInfo(channelId)
+        val handler = (info.tabs ?: emptyList()).firstOrNull { tabKindOf(it) == tab } ?: return null
+        synchronized(tabSessions) { tabSessions[key] = TabSession(handler, null) }
+        return handler
+    }
+
+    private fun mapTabItems(items: List<InfoItem>, hasMore: Boolean): ChannelTabContent =
+        ChannelTabContent(
+            videos = items.filterIsInstance<StreamInfoItem>().mapNotNull(::toVideo),
+            playlists = items.filterIsInstance<PlaylistInfoItem>().mapNotNull { item ->
+                val title = item.name ?: return@mapNotNull null
+                val url = item.url ?: return@mapNotNull null
+                ChannelPlaylist(
+                    id = url,
+                    title = title,
+                    thumbnailUrl = bestThumbnailUrl(item.thumbnails ?: emptyList()),
+                    videoCount = item.streamCount.takeIf { it > 0 } ?: -1L,
+                    channelName = item.uploaderName ?: "",
+                )
+            },
+            hasMore = hasMore,
+        )
+
+    override suspend fun fetchChannelHeader(channelId: String): AppResult<ChannelHeader> =
+        withContext(Dispatchers.IO) {
+            botCheckError()?.let { return@withContext AppResult.Failure(it) }
+            try {
+                val info = channelInfo(channelId)
+                val name = info.name ?: return@withContext AppResult.Failure(
+                    AppError("Channel has no name for channelId=\"$channelId\""),
+                )
+                val channel = Channel(
+                    id = channelId,
+                    name = name,
+                    avatarUrl = bestThumbnailUrl(info.avatars ?: emptyList()),
+                    bannerUrl = bestThumbnailUrl(info.banners ?: emptyList()),
+                    subscriberCount = info.subscriberCount,
+                    description = info.description ?: "",
+                    isVerified = info.isVerified,
+                )
+                val present = (info.tabs ?: emptyList()).mapNotNull { tabKindOf(it) }.toSet()
+                // Canonical display order, whatever order the extractor listed the tabs in.
+                val ordered = TAB_DISPLAY_ORDER.filter { it in present }
+                // Remember the handlers so opening a tab doesn't re-fetch the channel info.
+                synchronized(tabSessions) {
+                    (info.tabs ?: emptyList()).forEach { handler ->
+                        val kind = tabKindOf(handler) ?: return@forEach
+                        val key = tabSessionKey(channelId, kind)
+                        if (tabSessions[key] == null) tabSessions[key] = TabSession(handler, null)
+                    }
+                }
+                AppResult.Success(ChannelHeader(channel, ordered))
+            } catch (e: IOException) {
+                AppResult.Failure(AppError("Failed to fetch channel header channelId=\"$channelId\"", e))
+            } catch (e: ExtractionException) {
+                noteBotCheckIfNeeded(e)
+                AppResult.Failure(AppError("Failed to fetch channel header channelId=\"$channelId\"", e))
+            }
+        }
+
+    override suspend fun fetchChannelTab(
+        channelId: String,
+        tab: ChannelTabKind,
+        loadMore: Boolean,
+    ): AppResult<ChannelTabContent> = withContext(Dispatchers.IO) {
+        botCheckError()?.let { return@withContext AppResult.Failure(it) }
+        try {
+            val service = ServiceList.YouTube
+            val key = tabSessionKey(channelId, tab)
+            if (!loadMore) {
+                val handler = resolveTabHandler(channelId, tab)
+                    ?: return@withContext AppResult.Success(ChannelTabContent())
+                val tabInfo = ChannelTabInfo.getInfo(service, handler)
+                synchronized(tabSessions) { tabSessions[key] = TabSession(handler, tabInfo.nextPage) }
+                AppResult.Success(mapTabItems(tabInfo.relatedItems ?: emptyList(), tabInfo.nextPage != null))
+            } else {
+                val session = synchronized(tabSessions) { tabSessions[key] }
+                    ?: return@withContext AppResult.Success(ChannelTabContent())
+                val page = session.nextPage
+                    ?: return@withContext AppResult.Success(ChannelTabContent())
+                val itemsPage = ChannelTabInfo.getMoreItems(service, session.handler, page)
+                synchronized(tabSessions) { session.nextPage = itemsPage.nextPage }
+                AppResult.Success(mapTabItems(itemsPage.items ?: emptyList(), itemsPage.nextPage != null))
+            }
+        } catch (e: IOException) {
+            AppResult.Failure(AppError("Failed to fetch channel tab $tab channelId=\"$channelId\"", e))
+        } catch (e: ExtractionException) {
+            noteBotCheckIfNeeded(e)
+            AppResult.Failure(AppError("Failed to fetch channel tab $tab channelId=\"$channelId\"", e))
+        }
+    }
+
+    override suspend fun fetchPlaylist(playlistUrl: String, loadMore: Boolean): AppResult<PlaylistContent> =
+        withContext(Dispatchers.IO) {
+            botCheckError()?.let { return@withContext AppResult.Failure(it) }
+            try {
+                val service = ServiceList.YouTube
+                if (!loadMore) {
+                    val info = PlaylistInfo.getInfo(service, playlistUrl)
+                    synchronized(playlistNextPages) { playlistNextPages[playlistUrl] = info.nextPage }
+                    AppResult.Success(
+                        PlaylistContent(
+                            title = info.name ?: "",
+                            channelName = info.uploaderName ?: "",
+                            thumbnailUrl = bestThumbnailUrl(info.thumbnails ?: emptyList()),
+                            videoCount = info.streamCount.takeIf { it > 0 } ?: -1L,
+                            videos = (info.relatedItems ?: emptyList()).mapNotNull(::toVideo),
+                            hasMore = info.nextPage != null,
+                        ),
+                    )
+                } else {
+                    val page = synchronized(playlistNextPages) { playlistNextPages[playlistUrl] }
+                        ?: return@withContext AppResult.Success(PlaylistContent(title = "", channelName = "", thumbnailUrl = ""))
+                    val itemsPage = PlaylistInfo.getMoreItems(service, playlistUrl, page)
+                    synchronized(playlistNextPages) { playlistNextPages[playlistUrl] = itemsPage.nextPage }
+                    AppResult.Success(
+                        PlaylistContent(
+                            title = "",
+                            channelName = "",
+                            thumbnailUrl = "",
+                            videos = (itemsPage.items ?: emptyList()).mapNotNull(::toVideo),
+                            hasMore = itemsPage.nextPage != null,
+                        ),
+                    )
+                }
+            } catch (e: IOException) {
+                AppResult.Failure(AppError("Failed to fetch playlist \"$playlistUrl\"", e))
+            } catch (e: ExtractionException) {
+                noteBotCheckIfNeeded(e)
+                AppResult.Failure(AppError("Failed to fetch playlist \"$playlistUrl\"", e))
+            }
+        }
+
+    /**
+     * The channel's real Home tab (featured video + shelves in YouTube's order) — delegated to
+     * [YoutubeChannelHome], which rides the extractor's own browse helper. The UC id comes from
+     * the channel URL when it carries one, else from the (cached) [ChannelInfo]'s own id.
+     */
+    override suspend fun fetchChannelHome(channelId: String): AppResult<ChannelHome> =
+        withContext(Dispatchers.IO) {
+            botCheckError()?.let { return@withContext AppResult.Failure(it) }
+            try {
+                val ucId = YoutubeChannelHome.ucIdFrom(channelId)
+                    ?: channelInfo(channelId).id
+                    ?: return@withContext AppResult.Failure(
+                        AppError("Could not resolve a channel id for channelId=\"$channelId\""),
+                    )
+                AppResult.Success(YoutubeChannelHome.fetch(ucId))
+            } catch (e: IOException) {
+                AppResult.Failure(AppError("Failed to fetch channel home channelId=\"$channelId\"", e))
+            } catch (e: ExtractionException) {
+                noteBotCheckIfNeeded(e)
+                AppResult.Failure(AppError("Failed to fetch channel home channelId=\"$channelId\"", e))
+            }
+        }
+
+    private companion object {
+        /** How long a fetched [ChannelInfo] is reused across the header/tab calls (see [channelInfoCache]). */
+        const val CHANNEL_INFO_TTL_MS = 300_000L
+
+        /** The channel page's tab display order. */
+        val TAB_DISPLAY_ORDER = listOf(
+            ChannelTabKind.VIDEOS,
+            ChannelTabKind.SHORTS,
+            ChannelTabKind.LIVESTREAMS,
+            ChannelTabKind.PLAYLISTS,
         )
     }
 }
