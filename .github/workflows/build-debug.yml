@@ -36,9 +36,17 @@ jobs:
         env:
           KS_B64: ${{ secrets.NT2_KEYSTORE_B64 }}
         run: |
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/nt2.jks"
-          echo "NT2_KEYSTORE_FILE=$RUNNER_TEMP/nt2.jks" >> "$GITHUB_ENV"
-          echo "NT2_KEYSTORE_PASS=${{ secrets.NT2_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+          # NourTube 4 (this repo has no NT2 secrets): without the secret, skip the restore
+          # entirely — an empty keystore file would make app/build.gradle.kts create the nt2ci
+          # signing config pointing at a corrupt store and packaging would fail. With no
+          # NT2_KEYSTORE_FILE in the environment, debug builds use the standard debug key.
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/nt2.jks"
+            echo "NT2_KEYSTORE_FILE=$RUNNER_TEMP/nt2.jks" >> "$GITHUB_ENV"
+            echo "NT2_KEYSTORE_PASS=${{ secrets.NT2_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+          else
+            echo "No NT2_KEYSTORE_B64 secret in this repo - building with the default debug signing."
+          fi
       - name: Assemble personal debug (arm64 + armv7)
         run: ./gradlew --no-daemon :app:assemblePersonalDebug -PciVersionCode=$((VERSION_BASE + ${{ github.run_number }})) -x lint
       - name: Unit tests (info only)
