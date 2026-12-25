@@ -1,8 +1,14 @@
 package com.nourtube.app.extractor.api
 
+import com.nourtube.app.core.common.AppError
 import com.nourtube.app.core.common.AppResult
 import com.nourtube.app.core.model.ChannelContent
+import com.nourtube.app.core.model.ChannelHeader
+import com.nourtube.app.core.model.ChannelHome
+import com.nourtube.app.core.model.ChannelTabContent
+import com.nourtube.app.core.model.ChannelTabKind
 import com.nourtube.app.core.model.CommentItem
+import com.nourtube.app.core.model.PlaylistContent
 import com.nourtube.app.core.model.Video
 import com.nourtube.app.core.model.VideoDetails
 
@@ -11,6 +17,40 @@ interface ContentSource {
     suspend fun fetchMusic(): AppResult<List<Video>>
     suspend fun search(query: String): AppResult<List<Video>>
     suspend fun fetchChannel(channelId: String): AppResult<ChannelContent>
+
+    /**
+     * NourTube 4 channel page: the rich header (banner/subscribers/description/verified) plus the
+     * tabs this channel actually has. Default: unsupported — sources that predate the tabbed
+     * channel page (test fakes) keep compiling; the real source overrides it.
+     */
+    suspend fun fetchChannelHeader(channelId: String): AppResult<ChannelHeader> =
+        AppResult.Failure(AppError("Channel tabs are not supported by this source"))
+
+    /**
+     * One page of one channel tab. [loadMore] = false fetches the tab's first page (and resets
+     * its pagination); true fetches the next page of the same tab for the same channel. Tabs are
+     * fetched lazily — only when the user opens them — so opening a channel page costs no more
+     * requests than it did before tabs existed.
+     */
+    suspend fun fetchChannelTab(
+        channelId: String,
+        tab: ChannelTabKind,
+        loadMore: Boolean,
+    ): AppResult<ChannelTabContent> =
+        AppResult.Failure(AppError("Channel tabs are not supported by this source"))
+
+    /** One page of a YouTube playlist (its own screen). Same [loadMore] convention as [fetchChannelTab]. */
+    suspend fun fetchPlaylist(playlistUrl: String, loadMore: Boolean): AppResult<PlaylistContent> =
+        AppResult.Failure(AppError("Playlists are not supported by this source"))
+
+    /**
+     * The channel's real Home tab — featured video + the owner's shelves in YouTube's own order
+     * (NourTube 4, owner's explicit decision over a locally composed home). Not derivable from
+     * [fetchChannelTab]: the extractor's tabs carry no shelf structure, so the real source reads
+     * the InnerTube browse response for the Home tab directly. Default: unsupported.
+     */
+    suspend fun fetchChannelHome(channelId: String): AppResult<ChannelHome> =
+        AppResult.Failure(AppError("Channel home is not supported by this source"))
 
     /**
      * Live "did you mean"-style query suggestions for [query], as shown while the user is still
