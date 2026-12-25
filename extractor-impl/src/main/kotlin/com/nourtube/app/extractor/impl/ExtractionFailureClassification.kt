@@ -37,11 +37,14 @@ import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
  * every VPN-induced timeout a parsing bug and tell the user to retry rather than to change server.
  */
 fun classifyExtractionFailure(error: Throwable): NetworkFailureKind = when {
+    // The app's own cooldown marker (NourTube 4): no request was even made — a recent verdict is
+    // still standing, so this failure *is* that verdict, reported under the same kind.
+    error is BotCheckCooldownException -> NetworkFailureKind.BOT_CHECK
     // Specific YouTube verdicts first: these are answers, not transport trouble.
-    error is SignInConfirmNotBotException -> NetworkFailureKind.VPN_IP_REJECTED
+    error is SignInConfirmNotBotException -> NetworkFailureKind.BOT_CHECK
     error is ReCaptchaException -> NetworkFailureKind.RATE_LIMITED
     error is ContentNotAvailableException && looksLikeBotChallenge(error.message) ->
-        NetworkFailureKind.VPN_IP_REJECTED
+        NetworkFailureKind.BOT_CHECK
     error is ContentNotAvailableException -> NetworkFailureKind.CONTENT_UNAVAILABLE
 
     // Then anything network-shaped anywhere in the cause chain, including inside an
@@ -49,6 +52,16 @@ fun classifyExtractionFailure(error: Throwable): NetworkFailureKind = when {
     else -> classifyTransportFailure(error)
         ?: if (error is ExtractionException) NetworkFailureKind.EXTRACTION_FAILED else NetworkFailureKind.UNKNOWN
 }
+
+/**
+ * Marker for "no request was made": [StreamInfoCache] is inside the bot-check cooldown window
+ * after a real [SignInConfirmNotBotException] verdict, and refused to fire another extraction
+ * from the same address. Classified as [NetworkFailureKind.BOT_CHECK] so the user sees the same
+ * honest message — immediately, without a spinner or another request feeding the block.
+ */
+class BotCheckCooldownException : ExtractionException(
+    "Bot-check cooldown active — extraction paused after a recent bot verdict",
+)
 
 /**
  * A safety net for the day NewPipeExtractor's own detection stops firing.
