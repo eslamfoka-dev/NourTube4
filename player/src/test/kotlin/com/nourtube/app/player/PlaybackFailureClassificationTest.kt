@@ -148,7 +148,7 @@ class PlaybackFailureClassificationTest {
         assertTrue(isWorthReresolving(NetworkFailureKind.STREAM_URL_REJECTED))
         assertTrue(isWorthReresolving(NetworkFailureKind.CONTENT_UNAVAILABLE))
         listOf(
-            NetworkFailureKind.VPN_IP_REJECTED,
+            NetworkFailureKind.BOT_CHECK,
             NetworkFailureKind.RATE_LIMITED,
             NetworkFailureKind.DNS_UNRESOLVED,
             NetworkFailureKind.TIMED_OUT,
