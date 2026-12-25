@@ -128,7 +128,7 @@ class XtreamApi @Inject constructor() {
                 // shape of refusal YouTube expresses in its response body. classifyHttpStatus maps
                 // it to STREAM_URL_REJECTED, which is about signed media URLs and would read
                 // strangely here, so the portal's own 403 is named for what it is at this layer.
-                lastFailure = if (code == 403) NetworkFailureKind.VPN_IP_REJECTED else classifyHttpStatus(code)
+                lastFailure = if (code == 403) NetworkFailureKind.BOT_CHECK else classifyHttpStatus(code)
                 return@withContext null
             }
             lastFailure = null
