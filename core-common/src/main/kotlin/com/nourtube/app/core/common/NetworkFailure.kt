@@ -52,12 +52,17 @@ import javax.net.ssl.SSLException
 enum class NetworkFailureKind {
     /**
      * The service refused this exit address as automated traffic — YouTube's "Sign in to confirm
-     * you're not a bot", or an IPTV portal's datacenter block. Commercial and free VPNs exit
-     * through hosting providers, which is exactly the reputation signal these checks look for.
+     * you're not a bot" (LOGIN_REQUIRED), or an IPTV portal's datacenter block. It is a verdict
+     * about the *network address / unauthenticated visitor session*, NOT about a VPN as such: it
+     * lands just as often on a carrier's shared NAT address with no VPN anywhere in sight (the
+     * owner's own case, 2026-12-25 — fixed in the field by toggling airplane mode to draw a fresh
+     * address). It was named `VPN_IP_REJECTED` until NourTube 4; the name blamed a VPN the user
+     * usually doesn't have, so it is [BOT_CHECK] now, and the wording follows suit.
      *
-     * **Not retryable.** The answer is a property of the address, not of the moment.
+     * **Not retryable on the same address.** The answer is a property of the address, not of the
+     * moment; a different network/address, or time, is the remedy.
      */
-    VPN_IP_REJECTED,
+    BOT_CHECK,
 
     /** Too many requests from this address — HTTP 429, or a captcha challenge. Clears with time. */
     RATE_LIMITED,
@@ -78,7 +83,7 @@ enum class NetworkFailureKind {
      * An already-resolved media URL was refused (403). YouTube signs `googlevideo` URLs against the
      * exit address that requested them — `ip=` is inside the `sparams` list, verified by
      * measurement — so a stream resolved on one network cannot be fetched from another. Changing
-     * VPN state mid-session produces exactly this. Unlike [VPN_IP_REJECTED] it *is* fixable by
+     * VPN state mid-session produces exactly this. Unlike [BOT_CHECK] it *is* fixable by
      * re-resolving, which is why it is a separate kind.
      */
     STREAM_URL_REJECTED,
@@ -180,13 +185,16 @@ fun networkFailureMessage(
     vpnActive: Boolean,
     service: String = "YouTube",
 ): String = when (kind) {
-    NetworkFailureKind.VPN_IP_REJECTED ->
+    NetworkFailureKind.BOT_CHECK ->
         if (vpnActive) {
-            "This VPN server is being rejected by $service. Try another VPN server/location, " +
-                "or turn off VPN."
+            "This VPN server is being rejected by $service as automated traffic. Try another " +
+                "VPN server/location, turn off VPN, or switch network — a different address is " +
+                "what fixes this."
         } else {
             "$service is treating this connection as automated traffic and is asking for a " +
-                "sign-in. This usually clears by itself — try again later, or switch network."
+                "sign-in. The video is fine — the block is on this network's address. Switching " +
+                "network (Wi-Fi ↔ mobile data), or toggling airplane mode to get a fresh " +
+                "address, usually fixes it. Otherwise wait a while and try again."
         }
 
     NetworkFailureKind.RATE_LIMITED ->
@@ -279,7 +287,7 @@ fun networkFailureMessage(
  * about the video, so only it keeps the original wording.
  */
 fun networkFailureHeadline(kind: NetworkFailureKind): String = when (kind) {
-    NetworkFailureKind.VPN_IP_REJECTED -> "Blocked because of your VPN"
+    NetworkFailureKind.BOT_CHECK -> "YouTube has paused requests from this network"
     NetworkFailureKind.RATE_LIMITED -> "Too many requests from this connection"
     NetworkFailureKind.DNS_UNRESOLVED -> "Couldn't look up the address"
     NetworkFailureKind.TIMED_OUT -> "The connection timed out"
