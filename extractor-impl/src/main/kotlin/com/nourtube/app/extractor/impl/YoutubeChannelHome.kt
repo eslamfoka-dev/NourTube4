@@ -72,7 +72,7 @@ internal object YoutubeChannelHome {
             ?: return ChannelHome()
         var selectedSections: JsonObject? = null
         var firstSections: JsonObject? = null
-        for (i in 0 until tabs.size()) {
+        for (i in 0 until tabs.size) {
             val tab = tabs.getObject(i)?.obj("tabRenderer") ?: continue
             val sectionList = tab.obj("content")?.obj("sectionListRenderer") ?: continue
             if (firstSections == null) firstSections = sectionList
@@ -86,12 +86,12 @@ internal object YoutubeChannelHome {
 
         var featured: Video? = null
         val sections = mutableListOf<ChannelHomeSection>()
-        for (i in 0 until contents.size()) {
+        for (i in 0 until contents.size) {
             val itemSection = contents.getObject(i)?.obj("itemSectionRenderer") ?: continue
             val items = itemSection.arr("contents") ?: continue
             val looseVideos = mutableListOf<Video>()
             val loosePlaylists = mutableListOf<ChannelPlaylist>()
-            for (j in 0 until items.size()) {
+            for (j in 0 until items.size) {
                 val item = items.getObject(j) ?: continue
                 item.obj("channelVideoPlayerRenderer")?.let { renderer ->
                     if (featured == null) featured = featuredVideo(renderer)
@@ -123,7 +123,7 @@ internal object YoutubeChannelHome {
             ?: return null
         val videos = mutableListOf<Video>()
         val playlists = mutableListOf<ChannelPlaylist>()
-        for (i in 0 until items.size()) {
+        for (i in 0 until items.size) {
             val item = items.getObject(i) ?: continue
             (item.obj("videoRenderer") ?: item.obj("gridVideoRenderer"))?.let { renderer ->
                 videoFromRenderer(renderer)?.let(videos::add)
@@ -145,7 +145,7 @@ internal object YoutubeChannelHome {
     private fun parseReelShelf(shelf: JsonObject): ChannelHomeSection? {
         val items = shelf.arr("items") ?: return null
         val videos = mutableListOf<Video>()
-        for (i in 0 until items.size()) {
+        for (i in 0 until items.size) {
             items.getObject(i)?.obj("reelItemRenderer")?.let { renderer ->
                 reelVideo(renderer)?.let(videos::add)
             }
@@ -161,7 +161,7 @@ internal object YoutubeChannelHome {
     private fun parseRichGrid(grid: JsonObject): ChannelHomeSection? {
         val contents = grid.arr("contents") ?: return null
         val videos = mutableListOf<Video>()
-        for (i in 0 until contents.size()) {
+        for (i in 0 until contents.size) {
             val content = contents.getObject(i)?.obj("richItemRenderer")?.obj("content") ?: continue
             (content.obj("videoRenderer") ?: content.obj("gridVideoRenderer"))?.let { renderer ->
                 videoFromRenderer(renderer)?.let(videos::add)
@@ -177,7 +177,7 @@ internal object YoutubeChannelHome {
         val title = textOf(renderer.obj("title")) ?: return null
         val byline = renderer.obj("shortBylineText")
         val channelBrowseId = byline?.arr("runs")?.let { runs ->
-            if (runs.size() > 0) {
+            if (runs.size > 0) {
                 runs.getObject(0)?.obj("navigationEndpoint")?.obj("browseEndpoint")?.getString("browseId")
             } else {
                 null
@@ -188,7 +188,7 @@ internal object YoutubeChannelHome {
             // gridVideoRenderer carries the duration in a thumbnail overlay, not lengthText.
             val overlays = renderer.arr("thumbnailOverlays")
             if (overlays != null) {
-                for (i in 0 until overlays.size()) {
+                for (i in 0 until overlays.size) {
                     val parsed = parseDurationSeconds(
                         textOf(overlays.getObject(i)?.obj("thumbnailOverlayTimeStatusRenderer")?.obj("text")),
                     )
@@ -256,17 +256,17 @@ internal object YoutubeChannelHome {
     private fun bestThumbnailUrl(renderer: JsonObject): String {
         val candidates = mutableListOf<JsonObject>()
         renderer.obj("thumbnail")?.arr("thumbnails")?.let { array ->
-            for (i in 0 until array.size()) array.getObject(i)?.let(candidates::add)
+            for (i in 0 until array.size) array.getObject(i)?.let(candidates::add)
         }
         renderer.arr("thumbnails")?.let { array ->
-            for (i in 0 until array.size()) {
+            for (i in 0 until array.size) {
                 val entry = array.getObject(i) ?: continue
                 if (entry.getString("url") != null) {
                     candidates += entry
                 } else {
                     // Newer playlist renderers nest the real array one level down.
                     entry.arr("thumbnails")?.let { nested ->
-                        for (j in 0 until nested.size()) nested.getObject(j)?.let(candidates::add)
+                        for (j in 0 until nested.size) nested.getObject(j)?.let(candidates::add)
                     }
                 }
             }
@@ -280,7 +280,7 @@ internal object YoutubeChannelHome {
         textObject.getString("simpleText")?.let { return it }
         val runs = textObject.arr("runs") ?: return null
         val builder = StringBuilder()
-        for (i in 0 until runs.size()) {
+        for (i in 0 until runs.size) {
             builder.append(runs.getObject(i)?.getString("text") ?: "")
         }
         return builder.toString().ifBlank { null }
