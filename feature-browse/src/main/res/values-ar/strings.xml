@@ -46,6 +46,19 @@
     <string name="browse_recent_searches">عمليات البحث الأخيرة</string>
     <string name="browse_clear_all">مسح الكل</string>
 
+    <!-- NourTube 4: the tabbed channel page + YouTube playlist screen. -->
+    <string name="browse_tab_home">الرئيسية</string>
+    <string name="browse_tab_videos">الفيديوهات</string>
+    <string name="browse_tab_shorts">شورتس</string>
+    <string name="browse_tab_live">مباشر</string>
+    <string name="browse_tab_playlists">قوائم التشغيل</string>
+    <string name="browse_channel_subscribers">%1$s مشترك</string>
+    <string name="browse_channel_latest">أحدث الفيديوهات</string>
+    <string name="browse_channel_no_content">لا يوجد محتوى هنا بعد</string>
+    <string name="browse_channel_load_more">تحميل المزيد</string>
+    <string name="browse_playlist_play_all">تشغيل الكل</string>
+    <string name="browse_playlist_video_count">%1$d فيديو</string>
+
     <string name="browse_notifications">الإشعارات</string>
     <string name="browse_no_notifications">لا توجد إشعارات بعد</string>
 
