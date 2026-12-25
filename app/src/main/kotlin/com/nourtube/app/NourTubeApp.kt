@@ -72,6 +72,7 @@ import com.nourtube.app.core.ui.components.NourTubeTopBar
 import com.nourtube.app.core.ui.theme.NourTubeTheme
 import com.nourtube.app.feature.browse.BrowseScreen
 import com.nourtube.app.feature.browse.ChannelScreen
+import com.nourtube.app.feature.browse.YoutubePlaylistScreen
 import com.nourtube.app.feature.browse.NotificationsScreen
 import com.nourtube.app.feature.browse.SearchScreen
 import com.nourtube.app.feature.browse.ReorderChannelsScreen
@@ -184,6 +185,8 @@ private const val ROUTE_CAST = "cast"
 private const val ROUTE_PAYWALL = "paywall"
 private const val ROUTE_PLAYER = "player/{videoId}"
 private const val ROUTE_CHANNEL = "channel/{channelId}"
+/** NourTube 4: a YouTube playlist opened from a channel page's Playlists tab / Home shelf. */
+private const val ROUTE_YT_PLAYLIST = "ytPlaylist/{playlistUrl}"
 private const val ROUTE_HISTORY = "history"
 
 /** v1.11.8: Library > Watched -- where a video lands when it leaves the 48-hour feed. */
@@ -246,6 +249,9 @@ private suspend fun NavHostController.awaitGraphReady() {
 
 /** `channelId` is the canonical channel URL -- URL-encoded here per the plan's channel-id convention, decoded by `ChannelViewModel`. */
 private fun channelRoute(channelId: String) = "channel/" + Uri.encode(channelId)
+
+/** `playlistUrl` is the playlist's canonical URL -- URL-encoded, decoded back by `YoutubePlaylistViewModel`. */
+private fun ytPlaylistRoute(playlistUrl: String) = "ytPlaylist/" + Uri.encode(playlistUrl)
 
 /** `playlistId` is a plain UUID string (see [com.nourtube.app.library.api.PlaylistsRepository.create]) -- no URL-encoding needed. */
 private fun playlistRoute(playlistId: String) = "playlist/$playlistId"
@@ -797,8 +803,30 @@ private fun NourTubeScaffold(
                 ChannelScreen(
                     onVideoClick = { videoId -> openVideo(videoId) },
                     onVideoOptions = videoActionsViewModel::open,
+                    onPlaylistClick = { playlist -> navController.navigate(ytPlaylistRoute(playlist.id)) },
                     onBack = { navController.popBackStack() },
                     onSearch = { navController.navigate(ROUTE_SEARCH) },
+                )
+            }
+            composable(
+                route = ROUTE_YT_PLAYLIST,
+                arguments = listOf(navArgument("playlistUrl") { type = NavType.StringType }),
+            ) {
+                // Any PlayerLibraryBridge instance reaches the same singleton PlayQueue; this one
+                // only backs the Play-all queue replacement below.
+                val ytPlaylistBridge: PlayerLibraryBridge = androidx.hilt.navigation.compose.hiltViewModel()
+                YoutubePlaylistScreen(
+                    onVideoClick = { videoId -> openVideo(videoId) },
+                    onVideoOptions = videoActionsViewModel::open,
+                    // Play all: the first video opens now (recorded + navigated by recordAndPlay),
+                    // the rest replace the queue — PhoneMediaViewModel.playAll's semantics.
+                    onPlayAll = { videos ->
+                        if (videos.isNotEmpty()) {
+                            ytPlaylistBridge.replaceQueue(videos.drop(1))
+                            videoActionsViewModel.recordAndPlay(videos.first())
+                        }
+                    },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(ROUTE_LIBRARY) {
