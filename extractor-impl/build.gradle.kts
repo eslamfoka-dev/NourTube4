@@ -24,6 +24,9 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.newpipe.extractor)
+    // Direct compile-classpath access to the JsonObject the extractor's channel helper returns
+    // (NourTube 4's YoutubeChannelHome) — the extractor itself keeps nanojson at runtime scope.
+    implementation(libs.newpipe.nanojson)
     implementation(libs.squareup.okhttp)
     // StreamInfoCache uses Mutex + async to de-duplicate concurrent fetches for the same video id.
     implementation(libs.kotlinx.coroutines.core)
