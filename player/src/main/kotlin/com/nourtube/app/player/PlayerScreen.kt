@@ -77,6 +77,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
@@ -131,8 +133,28 @@ private val TOP_BAR_SCRIM = Color.Black.copy(alpha = 0.35f)
 /** How far a double-tap on the right (forward) / left (rewind) half of the video seeks (Round 6 Task 7). */
 private const val SEEK_INCREMENT_MS = 10_000L
 
-/** How long the tap-revealed overlay chrome stays up before hiding itself again. 10s (v1.9.4). */
-private const val CONTROLS_AUTO_HIDE_MS = 2_500L
+/**
+ * How long the tap-revealed overlay chrome stays up before hiding itself again. Exactly 2 seconds
+ * (NourTube 4, the owner's spec for the fullscreen action rows: a tap shows the rows with the
+ * controls, and two seconds after the *last* interaction everything hides — never pinned on).
+ */
+private const val CONTROLS_AUTO_HIDE_MS = 2_000L
+
+/**
+ * Observes — never consumes — every pointer event over the overlay chrome, so any touch on the
+ * action rows / top bar / control bar counts as an interaction and restarts the auto-hide
+ * countdown (NourTube 4). Events are read in the [PointerEventPass.Initial] pass and left
+ * untouched, so the buttons underneath still receive them exactly as before.
+ */
+private fun Modifier.observeChromeInteractions(onInteraction: () -> Unit): Modifier =
+    pointerInput(onInteraction) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial)
+                onInteraction()
+            }
+        }
+    }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -277,6 +299,9 @@ fun PlayerScreen(
     // `interactionTick`. Needed since v1.9.2: with Media3's controller disabled, its auto-hide went
     // with it, and without this the top bar / action icons / ±10s row would never go away again.
     var controlsInteractionTick by remember { mutableStateOf(0) }
+    // A stable instance of "bump the tick" for the chrome-interaction observers (NourTube 4):
+    // pointerInput keyed on a fresh lambda would restart its event loop on every recomposition.
+    val bumpChromeInteraction = remember { { controlsInteractionTick++ } }
     LaunchedEffect(controlsVisible, controlsInteractionTick) {
         if (controlsVisible) {
             kotlinx.coroutines.delay(CONTROLS_AUTO_HIDE_MS)
@@ -398,7 +423,36 @@ fun PlayerScreen(
             contentAlignment = Alignment.Center,
         ) {
             when (val state = uiState) {
-                is PlayerUiState.Loading -> CircularProgressIndicator()
+                // NourTube 4: the loading state renders the video area itself (black 16:9 surface,
+                // with the live PlayerView attached when the session player already exists) rather
+                // than a bare spinner on a blank page — reopening from the mini-player used to sit
+                // on that spinner for seconds while connect() finished, even though the video was
+                // already playing underneath. A small spinner rides the corner of the surface;
+                // the moment the state flips to Ready, the full player takes over this same area.
+                is PlayerUiState.Loading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val loadingPlayer = viewModel.playerConnection.player
+                    if (loadingPlayer != null) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { androidContext ->
+                                PlayerView(androidContext).apply {
+                                    player = loadingPlayer
+                                    useController = false
+                                    keepScreenOn = true
+                                }
+                            },
+                            update = { view -> view.player = viewModel.playerConnection.player },
+                            onRelease = { view -> view.player = null },
+                        )
+                    }
+                    CircularProgressIndicator(color = Color.White)
+                }
 
                 // Round 25 replaced a raw Text(state.message) -- the "Failed to resolve stream options
                 // for videoId=…" screen -- with a friendly heading, Retry (transient blips recover) and
@@ -651,6 +705,11 @@ fun PlayerScreen(
                                             // player each time (not a captured position) and clamps
                                             // to [0, duration] via the tested seekTargetMs helper.
                                             onDoubleTapSeek = { forward ->
+                                                // A double-tap seek is an interaction too (NourTube 4):
+                                                // it keeps the chrome up and restarts the 2s countdown
+                                                // instead of letting the overlay vanish mid-gesture.
+                                                controlsVisible = true
+                                                controlsInteractionTick++
                                                 viewModel.playerConnection.player?.let { player ->
                                                     val delta = if (forward) SEEK_INCREMENT_MS else -SEEK_INCREMENT_MS
                                                     player.seekTo(seekTargetMs(player.currentPosition, delta, player.duration))
@@ -754,35 +813,128 @@ fun PlayerScreen(
                                     nourShuffle -> queuedVideos.random()
                                     else -> queuedVideos.first()
                                 }
-                                com.nourtube.app.core.ui.components.NourPlayerControls(
-                                    accent = controlsAccent,
-                                    isPlaying = nourIsPlaying,
-                                    positionMs = nourPositionMs,
-                                    durationMs = durationMs,
-                                    onPlayPause = { controlsInteractionTick++; connectedPlayer?.let { if (it.isPlaying) it.pause() else it.play() } },
-                                    onSeekTo = { pos -> controlsInteractionTick++; connectedPlayer?.seekTo(pos) },
-                                    onSkipPrevious = { connectedPlayer?.seekTo(0) },
-                                    onSkipNext = { nextQueued?.let(onPlayQueued) },
-                                    hasNext = nextQueued != null,
-                                    repeat = if (repeatEnabled) {
-                                        com.nourtube.app.core.ui.components.NourRepeat.ONE
-                                    } else {
-                                        com.nourtube.app.core.ui.components.NourRepeat.OFF
-                                    },
-                                    onCycleRepeat = onToggleRepeat,
-                                    shuffleOn = nourShuffle,
-                                    onToggleShuffle = {
-                                        connectedPlayer?.let {
-                                            it.shuffleModeEnabled = !it.shuffleModeEnabled
-                                            nourShuffle = it.shuffleModeEnabled
-                                        }
-                                    },
+                                // Bottom chrome as one column (NourTube 4): in fullscreen, the
+                                // info panel's action rows ride *above* the unified controls,
+                                // inside this same tap-shown overlay, so one tap reveals
+                                // everything and the shared 2s auto-hide (restarted by any touch
+                                // on the column, via observeChromeInteractions) hides everything
+                                // together. The rows are the panel's own PlayerActionRows — same
+                                // composable, same callbacks — tinted white over a scrim.
+                                Column(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
-                                        .padding(bottom = 8.dp, top = 6.dp),
-                                )
+                                        .observeChromeInteractions(bumpChromeInteraction),
+                                ) {
+                                    val fullscreenDetails = videoDetails
+                                    if (isFullscreen && !isInPip && fullscreenDetails != null) {
+                                        CompositionLocalProvider(LocalContentColor provides Color.White) {
+                                            PlayerActionRows(
+                                                isLiked = isLiked,
+                                                onToggleLike = onToggleLike,
+                                                likeCount = fullscreenDetails.likeCount,
+                                                isDownloadsUnlocked = isDownloadsUnlocked,
+                                                isDownloadingFullVideo = isDownloadingFullVideo,
+                                                // The chooser sheet is composed at screen level,
+                                                // so it opens over the fullscreen video as-is.
+                                                onDownloadFullVideo = { showDownloadChooser = true },
+                                                onUpgradeClick = onUpgradeClick,
+                                                onShare = onShare,
+                                                isBackgroundPlaybackUnlocked = isBackgroundPlaybackUnlocked,
+                                                // Background/Popup leave this screen — drop out of
+                                                // fullscreen first so the app returns to its
+                                                // normal shape behind them.
+                                                onBackground = { onToggleFullscreen(); onBackground() },
+                                                isPopupPlayerUnlocked = isPopupPlayerUnlocked,
+                                                onPopup = { onToggleFullscreen(); onPopup() },
+                                                onAddToPlaylist = onAddToPlaylist,
+                                                isMusicPlayerMode = isMusicPlayerMode,
+                                                onToggleMusicPlayerMode = { viewModel.setMusicPlayerMode(!isMusicPlayerMode) },
+                                                besideDownloadActions = {
+                                                    IconButton(onClick = {
+                                                        val surfaceView = playerView?.videoSurfaceView as? SurfaceView
+                                                        if (surfaceView != null) {
+                                                            viewModel.captureScreenshot(
+                                                                frameCapture = frameCapture,
+                                                                screenshotSaver = screenshotSaver,
+                                                                surfaceView = surfaceView,
+                                                                width = surfaceView.width,
+                                                                height = surfaceView.height,
+                                                            )
+                                                        } else {
+                                                            viewModel.onScreenshotSurfaceNotReady()
+                                                        }
+                                                    }) {
+                                                        Icon(Icons.Outlined.CameraAlt, contentDescription = "لقطة")
+                                                    }
+                                                    LockedFeatureGate(unlocked = isDownloadsUnlocked, onLockedClick = onUpgradeClick) {
+                                                        // The clip editor lives below the video in
+                                                        // the inline layout — leave fullscreen so it
+                                                        // has somewhere to render.
+                                                        IconButton(onClick = { onToggleFullscreen(); showClipEditor = true }) {
+                                                            Icon(Icons.Outlined.ContentCut, contentDescription = "قص")
+                                                        }
+                                                    }
+                                                },
+                                                extraActions = {
+                                                    PanelActionButton(
+                                                        icon = Icons.Outlined.WatchLater,
+                                                        tint = if (isInWatchLater) MaterialTheme.colorScheme.primary else null,
+                                                        label = "لاحقًا",
+                                                        onClick = onToggleWatchLater,
+                                                    )
+                                                    LockedFeatureGate(unlocked = isScreenRecordUnlocked, onLockedClick = onUpgradeClick) {
+                                                        PanelActionButton(
+                                                            icon = Icons.Outlined.FiberManualRecord,
+                                                            label = if (isRecording) "إيقاف" else "تسجيل",
+                                                            onClick = onToggleScreenRecord,
+                                                        )
+                                                    }
+                                                    PanelActionButton(
+                                                        icon = Icons.Outlined.Lock,
+                                                        label = "قفل",
+                                                        onClick = {
+                                                            isLocked = true
+                                                            controlsVisible = false
+                                                        },
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(Color.Black.copy(alpha = 0.45f))
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    com.nourtube.app.core.ui.components.NourPlayerControls(
+                                        accent = controlsAccent,
+                                        isPlaying = nourIsPlaying,
+                                        positionMs = nourPositionMs,
+                                        durationMs = durationMs,
+                                        onPlayPause = { controlsInteractionTick++; connectedPlayer?.let { if (it.isPlaying) it.pause() else it.play() } },
+                                        onSeekTo = { pos -> controlsInteractionTick++; connectedPlayer?.seekTo(pos) },
+                                        onSkipPrevious = { connectedPlayer?.seekTo(0) },
+                                        onSkipNext = { nextQueued?.let(onPlayQueued) },
+                                        hasNext = nextQueued != null,
+                                        repeat = if (repeatEnabled) {
+                                            com.nourtube.app.core.ui.components.NourRepeat.ONE
+                                        } else {
+                                            com.nourtube.app.core.ui.components.NourRepeat.OFF
+                                        },
+                                        onCycleRepeat = onToggleRepeat,
+                                        shuffleOn = nourShuffle,
+                                        onToggleShuffle = {
+                                            connectedPlayer?.let {
+                                                it.shuffleModeEnabled = !it.shuffleModeEnabled
+                                                nourShuffle = it.shuffleModeEnabled
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+                                            .padding(bottom = 8.dp, top = 6.dp),
+                                    )
+                                }
                             }
 
                             // ±10s, revealed by a tap like the rest of the overlay chrome. The
@@ -792,7 +944,9 @@ fun PlayerScreen(
                             // gestures still work regardless.
                             if (controlsVisible && !isMusicPlayerMode && !isLocked) {
                                 Row(
-                                    modifier = Modifier.align(Alignment.Center),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .observeChromeInteractions(bumpChromeInteraction),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(48.dp),
                                 ) {
@@ -823,20 +977,28 @@ fun PlayerScreen(
                             // queue/settings icons — shown with the rest of the chrome, so the video
                             // is clean until tapped.
                             if (overlayControlsVisible) {
-                                PlayerControlsTopBar(
-                                    controlsUiState = controlsUiState,
-                                    onSelectVariant = viewModel::selectVariant,
-                                    onSelectSpeed = viewModel::selectSpeed,
-                                    onSelectSubtitle = viewModel::selectSubtitle,
-                                    hasQueue = queuedVideos.isNotEmpty(),
-                                    onQueueClick = {
-                                        coroutineScope.launch { queueBringIntoViewRequester.bringIntoView() }
-                                    },
-                                    onOpenSettings = { showSettingsSheet = true },
-                                    isFullscreen = isFullscreen,
-                                    onToggleFullscreen = onToggleFullscreen,
-                                    modifier = Modifier.align(Alignment.TopStart),
-                                )
+                                // Wrapped so touches on the chips/icons also restart the 2s
+                                // auto-hide countdown (NourTube 4) — the observer never consumes.
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .observeChromeInteractions(bumpChromeInteraction),
+                                ) {
+                                    PlayerControlsTopBar(
+                                        controlsUiState = controlsUiState,
+                                        onSelectVariant = viewModel::selectVariant,
+                                        onSelectSpeed = viewModel::selectSpeed,
+                                        onSelectSubtitle = viewModel::selectSubtitle,
+                                        hasQueue = queuedVideos.isNotEmpty(),
+                                        onQueueClick = {
+                                            coroutineScope.launch { queueBringIntoViewRequester.bringIntoView() }
+                                        },
+                                        onOpenSettings = { showSettingsSheet = true },
+                                        isFullscreen = isFullscreen,
+                                        onToggleFullscreen = onToggleFullscreen,
+                                        modifier = Modifier,
+                                    )
+                                }
                             }
 
                             // LAST child of the video Box, so it covers every control above and
