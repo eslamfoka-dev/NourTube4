@@ -824,7 +824,7 @@ fun PlayerScreen(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .observeChromeInteractions(bumpChromeInteraction),
+                                        .observeChromeInteractions { bumpChromeInteraction() },
                                 ) {
                                     val fullscreenDetails = videoDetails
                                     if (isFullscreen && !isInPip && fullscreenDetails != null) {
@@ -946,7 +946,7 @@ fun PlayerScreen(
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .observeChromeInteractions(bumpChromeInteraction),
+                                        .observeChromeInteractions { bumpChromeInteraction() },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(48.dp),
                                 ) {
@@ -982,7 +982,7 @@ fun PlayerScreen(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
-                                        .observeChromeInteractions(bumpChromeInteraction),
+                                        .observeChromeInteractions { bumpChromeInteraction() },
                                 ) {
                                     PlayerControlsTopBar(
                                         controlsUiState = controlsUiState,
