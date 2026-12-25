@@ -108,7 +108,7 @@ class NetworkFailureTest {
      */
     @Test
     fun `a rejected exit address names the VPN and offers both real remedies`() {
-        val message = networkFailureMessage(NetworkFailureKind.VPN_IP_REJECTED, vpnActive = true)
+        val message = networkFailureMessage(NetworkFailureKind.BOT_CHECK, vpnActive = true)
         assertTrue(message, message.contains("VPN server", ignoreCase = true))
         assertTrue(message, message.contains("rejected", ignoreCase = true))
         assertTrue(message, message.contains("YouTube"))
@@ -123,7 +123,7 @@ class NetworkFailureTest {
      */
     @Test
     fun `the same rejection without a VPN never blames a VPN`() {
-        val message = networkFailureMessage(NetworkFailureKind.VPN_IP_REJECTED, vpnActive = false)
+        val message = networkFailureMessage(NetworkFailureKind.BOT_CHECK, vpnActive = false)
         assertFalse(message, message.contains("VPN"))
         assertTrue(message, message.isNotBlank())
     }
@@ -145,7 +145,7 @@ class NetworkFailureTest {
     /** The service name is interpolated so IPTV can reuse every one of these without rewording. */
     @Test
     fun `the service name is interpolated`() {
-        val message = networkFailureMessage(NetworkFailureKind.VPN_IP_REJECTED, vpnActive = true, service = "your IPTV portal")
+        val message = networkFailureMessage(NetworkFailureKind.BOT_CHECK, vpnActive = true, service = "your IPTV portal")
         assertTrue(message, message.contains("your IPTV portal"))
         assertFalse(message, message.contains("YouTube"))
     }
@@ -175,7 +175,7 @@ class NetworkFailureTest {
     @Test
     fun `VPN state changes network advice but not content advice`() {
         for (kind in listOf(
-            NetworkFailureKind.VPN_IP_REJECTED,
+            NetworkFailureKind.BOT_CHECK,
             NetworkFailureKind.DNS_UNRESOLVED,
             NetworkFailureKind.TIMED_OUT,
             NetworkFailureKind.TLS_FAILED,
@@ -204,7 +204,7 @@ class NetworkFailureTest {
     @Test
     fun `the headline stops blaming the video for network failures`() {
         for (kind in listOf(
-            NetworkFailureKind.VPN_IP_REJECTED,
+            NetworkFailureKind.BOT_CHECK,
             NetworkFailureKind.DNS_UNRESOLVED,
             NetworkFailureKind.TIMED_OUT,
             NetworkFailureKind.TLS_FAILED,
