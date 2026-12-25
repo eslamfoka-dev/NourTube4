@@ -272,6 +272,15 @@ class PlayerLibraryBridge @Inject constructor(
     }
 
     /**
+     * Replaces the whole play queue with [videos] -- backs "Play all" on the YouTube-playlist
+     * screen (NourTube 4), where the caller opens the first video itself and hands the rest here,
+     * mirroring PhoneMediaViewModel.playAll's queue semantics.
+     */
+    fun replaceQueue(videos: List<Video>) {
+        playQueue.replaceWith(videos)
+    }
+
+    /**
      * Promotes [videoId] one position earlier in the play queue -- backs each
      * [com.nourtube.app.player.PlayerScreen] queue row's up arrow (Round 6 Task 4).
      */
