@@ -92,9 +92,28 @@ object MediaHttpFactory {
                 val v = uri.getQueryParameter("v")
                 val a = uri.getQueryParameter("a")
                 if (v != null && a != null) {
+                    // Children built from the ORIGINAL item via buildUpon — never bare
+                    // MediaItem.fromUri. The player exposes the FIRST merged child's item as its
+                    // current item (that is the item on the MergingMediaSource's timeline), and a
+                    // fromUri item carries no mediaId and no title/artist metadata. Building the
+                    // children bare silently stripped the playing video's identity everywhere it
+                    // is read back from the player: the connection's refreshNowPlaying() overwrote
+                    // the correct nowPlaying playStream had just set with an empty id/title (the
+                    // mini-player bar rendered empty — no title, a thumbnail URL built from an
+                    // empty id, and a tap that navigated with that empty id and was dropped as
+                    // non-navigable), and the media notification showed the app name instead of
+                    // the video title with a session-activity intent carrying no video id, so its
+                    // tap only opened the app. buildUpon keeps the id + metadata playStream
+                    // stamped on the item; only the Uri changes. Subtitle configurations stay on
+                    // the video child only — duplicating them onto the audio child would surface
+                    // every subtitle track twice in the merged source.
+                    val videoItem = mediaItem.buildUpon().setUri(v).build()
+                    val audioItem = mediaItem.buildUpon().setUri(a)
+                        .setSubtitleConfigurations(emptyList())
+                        .build()
                     return MergingMediaSource(
-                        base.createMediaSource(MediaItem.fromUri(v)),
-                        base.createMediaSource(MediaItem.fromUri(a)),
+                        base.createMediaSource(videoItem),
+                        base.createMediaSource(audioItem),
                     )
                 }
             }
