@@ -49,6 +49,21 @@ private const val MAX_CACHED = 24
 /** Attempts per request: the first try plus two retries. */
 private const val MAX_ATTEMPTS = 3
 
+/**
+ * How long extraction pauses after YouTube answers with a bot verdict (NourTube 4).
+ *
+ * A [NetworkFailureKind.BOT_CHECK] verdict is about the exit address, and every fresh extraction
+ * attempt re-asks the same question from the same address — app-wide (details, comments, related,
+ * channel pages) a determined user can fire dozens of them in a minute, which is exactly the
+ * burst shape that keeps an address flagged. So once a verdict lands, this cache refuses to start
+ * another network fetch for a minute and fails fast with the same classified kind: the user reads
+ * the honest "paused from this network" message immediately instead of a spinner, and YouTube gets
+ * silence, which is the only thing that shortens the flag. Cached entries are still served — they
+ * cost no request. A network change clears the pause ([invalidateAll]): a new address is the
+ * remedy itself, so there is nothing left to cool down.
+ */
+private const val BOT_CHECK_COOLDOWN_MS = 60_000L
+
 /** Backoff before retry 1 and retry 2. Short — a person is staring at a spinner. */
 private val RETRY_DELAYS_MS = longArrayOf(400L, 1_200L)
 
@@ -92,6 +107,18 @@ class StreamInfoCache @Inject constructor() {
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Wall-clock end of the bot-check cooldown (see [BOT_CHECK_COOLDOWN_MS]); 0 = not cooling. */
+    @Volatile
+    private var botCheckUntilMs = 0L
+
+    /** Whether a recent bot verdict is still pausing fresh extraction (see [BOT_CHECK_COOLDOWN_MS]). */
+    fun isBotCheckCoolingDown(): Boolean = System.currentTimeMillis() < botCheckUntilMs
+
+    /** Records a fresh bot verdict and (re)starts the cooldown. Called on every BOT_CHECK failure. */
+    fun noteBotCheck() {
+        botCheckUntilMs = System.currentTimeMillis() + BOT_CHECK_COOLDOWN_MS
+    }
+
     /**
      * The [StreamInfo] for [videoId] — from cache, by joining an in-flight fetch, or by fetching it
      * with retries. Both the stream resolver and the details fetcher call this.
@@ -100,11 +127,18 @@ class StreamInfoCache @Inject constructor() {
         val now = System.currentTimeMillis()
         var fresh: StreamInfo? = null
         var job: Deferred<Result<StreamInfo>>? = null
+        var coolingDown = false
 
         mutex.withLock {
             val entry = cache[videoId]
             if (entry != null && now - entry.fetchedAtMs < CACHE_TTL_MS) {
                 fresh = entry.info
+            } else if (isBotCheckCoolingDown()) {
+                // Bot-check cooldown: no fresh fetch leaves this address for a minute after a
+                // verdict (see BOT_CHECK_COOLDOWN_MS). Fail fast with the marker so callers
+                // classify it as the same BOT_CHECK and show the honest message instead of a
+                // spinner — and, crucially, no fetch is started here at all.
+                coolingDown = true
             } else {
                 // Stale entries are dropped here rather than re-checked on every call.
                 if (entry != null) cache.remove(videoId)
@@ -115,6 +149,7 @@ class StreamInfoCache @Inject constructor() {
         }
 
         fresh?.let { return Result.success(it) }
+        if (coolingDown) return Result.failure(BotCheckCooldownException())
         val running = job ?: return Result.failure(IllegalStateException("No fetch started for $videoId"))
 
         val result = running.await()
@@ -159,6 +194,9 @@ class StreamInfoCache @Inject constructor() {
         mutex.withLock {
             val dropped = cache.size
             cache.clear()
+            // A network change means a new exit address — the bot-check cooldown's whole premise
+            // (same address, same verdict) is gone with the old one, so the pause ends too.
+            botCheckUntilMs = 0L
             if (dropped > 0) Log.i("NourTubeExtract", "network changed — dropped $dropped cached stream(s)")
         }
     }
@@ -176,6 +214,7 @@ class StreamInfoCache @Inject constructor() {
             // Anything that isn't a transient network/extraction hiccup won't get better by asking
             // again, and anything we can't classify is rethrown rather than swallowed.
             if (isPermanent(error) || !isRetryable(error)) {
+                if (classifyExtractionFailure(error) == NetworkFailureKind.BOT_CHECK) noteBotCheck()
                 logExtractionFailure(videoId, attempt, error, giveUp = true)
                 return Result.failure(error)
             }
@@ -200,7 +239,7 @@ class StreamInfoCache @Inject constructor() {
      * [ContentNotAvailableException] is the parent of private, deleted, age-restricted,
      * region-blocked and members-only in NewPipeExtractor, so one check covers all of those.
      *
-     * **[NetworkFailureKind.VPN_IP_REJECTED] joined them in v1.15.0.** YouTube's "Sign in to confirm
+     * **[NetworkFailureKind.BOT_CHECK] joined them in v1.15.0.** YouTube's "Sign in to confirm
      * you're not a bot" is a judgement about the *exit address*, not about this moment: the tunnel
      * is already established, so a retry 400 ms later leaves from the identical IP and is refused
      * identically. The old behaviour burned all three attempts plus 1.6 s of backoff to arrive at
@@ -210,7 +249,7 @@ class StreamInfoCache @Inject constructor() {
      */
     private fun isPermanent(error: Throwable): Boolean =
         error is ContentNotAvailableException ||
-            classifyExtractionFailure(error) == NetworkFailureKind.VPN_IP_REJECTED
+            classifyExtractionFailure(error) == NetworkFailureKind.BOT_CHECK
 }
 
 /**
