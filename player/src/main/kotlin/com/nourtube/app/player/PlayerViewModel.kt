@@ -192,8 +192,43 @@ class PlayerViewModel @Inject constructor(
     val isMusicPlayerMode: StateFlow<Boolean> = _isMusicPlayerMode.asStateFlow()
 
     init {
+        // NourTube 4 — instant reattach: when the shared session is *already* playing this video
+        // (the mini-player tap, returning from background playback), flip to Ready **synchronously,
+        // before any coroutine runs**, so the very first frame of this screen is the player with
+        // its surface attached — not the Loading spinner the owner filmed (black screen, seconds
+        // of spinner, then a "Resumed from…" popup from the fresh-open path). The coroutine below
+        // still runs: connect() is a no-op when already connected, and loadOptions takes the
+        // reattach branch and fills the quality/caption selectors in the background.
+        if (isSessionPlayingThisVideo()) {
+            syncFromLiveSession()
+            _uiState.value = PlayerUiState.Ready
+        }
         viewModelScope.launch { connectThenLoad() }
         watchForPlaybackFailures()
+    }
+
+    /**
+     * Whether the shared playback session is already playing *this* video — the reattach test,
+     * shared by [init]'s synchronous pre-check and [loadOptions]. Two signals, either sufficient:
+     * the controller's current item is this video and isn't idle/ended, or the session's
+     * [PlayerConnection.nowPlaying] snapshot (which only ever names a live, non-ended item) is
+     * this video. The second covers the flicker the owner hit: the controller momentarily
+     * reporting idle/ended at the exact moment of the tap used to drop the open into the full
+     * network resolve — seconds of spinner, and sometimes an outright failure under a bot-check.
+     */
+    private fun isSessionPlayingThisVideo(): Boolean =
+        (playerConnection.currentMediaId() == videoId && !playerConnection.isIdleOrEnded()) ||
+            playerConnection.nowPlaying.value?.videoId == videoId
+
+    /**
+     * Adopts the live session's player-level settings (mute, music-mode, speed) into this
+     * ViewModel's state — reads only, never resets; resetting is reserved for a genuinely fresh
+     * open (see [loadOptions]).
+     */
+    private fun syncFromLiveSession() {
+        _isMuted.value = playerConnection.getVolume() == 0f
+        _isMusicPlayerMode.value = playerConnection.isVideoTrackDisabled()
+        _controlsUiState.value = _controlsUiState.value.copy(speed = playerConnection.getPlaybackSpeed())
     }
 
     /**
@@ -286,7 +321,7 @@ class PlayerViewModel @Inject constructor(
             // the connected session -- backgrounding and returning, tapping the mini-player, or
             // opening a video started via "Start playing in the background". A true reattach must
             // NOT restart playback (playStream's setMediaItem resets position to 0).
-            val isReattach = playerConnection.currentMediaId() == videoId && !playerConnection.isIdleOrEnded()
+            val isReattach = isSessionPlayingThisVideo()
             if (isReattach) {
                 // Round 6 A3: the video is already playing on the session, so show the player
                 // *immediately* and adopt the session's live state -- do NOT block Ready on a
@@ -302,9 +337,7 @@ class PlayerViewModel @Inject constructor(
                 // reattach branch only *reads* this state; it never resets it (that's reserved for a
                 // genuinely fresh open below), so a mute / music-mode / speed set before leaving
                 // survives untouched.
-                _isMuted.value = playerConnection.getVolume() == 0f
-                _isMusicPlayerMode.value = playerConnection.isVideoTrackDisabled()
-                _controlsUiState.value = _controlsUiState.value.copy(speed = playerConnection.getPlaybackSpeed())
+                syncFromLiveSession()
                 _uiState.value = PlayerUiState.Ready
                 loadStreamOptionsInBackground()
                 return
