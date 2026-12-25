@@ -6,8 +6,8 @@
     <!-- portal") — itself a resource, so it too follows the app language. -->
     <string name="net_service_youtube">يوتيوب</string>
 
-    <string name="net_vpn_ip_rejected_vpn">يرفض %1$s خادم VPN هذا. جرّب خادمًا أو موقعًا آخر، أو أوقف VPN.</string>
-    <string name="net_vpn_ip_rejected">يتعامل %1$s مع هذا الاتصال كحركة آلية ويطلب تسجيل الدخول. عادةً ما ينتهي هذا من تلقاء نفسه — أعد المحاولة لاحقًا أو غيّر الشبكة.</string>
+    <string name="net_bot_check_vpn">يرفض %1$s خادم VPN هذا باعتباره حركة آلية. جرّب خادمًا أو موقعًا آخر، أو أوقف VPN، أو غيّر الشبكة — الحل هنا هو عنوان مختلف.</string>
+    <string name="net_bot_check">يتعامل %1$s مع هذا الاتصال كحركة آلية ويطلب تسجيل الدخول. الفيديو سليم — الحظر على عنوان الشبكة دي. تغيير الشبكة (واي فاي ↔ بيانات)، أو تشغيل وضع الطيران وإيقافه للحصول على عنوان جديد، بيحل المشكلة غالبًا. أو انتظر قليلًا وأعد المحاولة.</string>
     <string name="net_rate_limited_vpn">يحدّ %1$s من عدد الطلبات من خادم VPN هذا — عنوانه مشترك مع أشخاص كثيرين. جرّب خادمًا أو موقعًا آخر، أو أوقف VPN.</string>
     <string name="net_rate_limited">يحدّ %1$s من عدد الطلبات من هذا الاتصال. انتظر قليلًا ثم أعد المحاولة.</string>
     <string name="net_dns_unresolved_vpn">لا يستطيع DNS الخاص بـ VPN العثور على عنوان %1$s. جرّب خادمًا أو موقعًا آخر، أو أوقف VPN.</string>
@@ -29,7 +29,7 @@
     <string name="net_unknown">حدث خطأ أثناء التحميل. اضغط لإعادة المحاولة.</string>
 
     <!-- The bold heading above the message on the player's error screen. -->
-    <string name="net_head_vpn_ip_rejected">محظور بسبب VPN</string>
+    <string name="net_head_bot_check">يوتيوب موقّف الطلبات من الشبكة دي مؤقتًا</string>
     <string name="net_head_rate_limited">طلبات كثيرة جدًا من هذا الاتصال</string>
     <string name="net_head_dns_unresolved">تعذّر العثور على العنوان</string>
     <string name="net_head_timed_out">انتهت مهلة الاتصال</string>
