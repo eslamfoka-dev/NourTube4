@@ -6,8 +6,8 @@
     <!-- portal") — itself a resource, so it too follows the app language. -->
     <string name="net_service_youtube">YouTube</string>
 
-    <string name="net_vpn_ip_rejected_vpn">This VPN server is being rejected by %1$s. Try another VPN server/location, or turn off VPN.</string>
-    <string name="net_vpn_ip_rejected">%1$s is treating this connection as automated traffic and is asking for a sign-in. This usually clears by itself — try again later, or switch network.</string>
+    <string name="net_bot_check_vpn">This VPN server is being rejected by %1$s as automated traffic. Try another VPN server/location, turn off VPN, or switch network — a different address is what fixes this.</string>
+    <string name="net_bot_check">%1$s is treating this connection as automated traffic and is asking for a sign-in. The video is fine — the block is on this network’s address. Switching network (Wi-Fi ↔ mobile data), or toggling airplane mode to get a fresh address, usually fixes it. Otherwise wait a while and try again.</string>
     <string name="net_rate_limited_vpn">%1$s is rate-limiting this VPN server — its address is shared with many other people. Try another VPN server/location, or turn off VPN.</string>
     <string name="net_rate_limited">%1$s is rate-limiting this connection. Wait a moment and try again.</string>
     <string name="net_dns_unresolved_vpn">The VPN’s DNS can’t look up %1$s’s address. Try another VPN server/location, or turn off VPN.</string>
@@ -29,7 +29,7 @@
     <string name="net_unknown">Something went wrong loading this. Tap to try again.</string>
 
     <!-- The bold heading above the message on the player's error screen. -->
-    <string name="net_head_vpn_ip_rejected">Blocked because of your VPN</string>
+    <string name="net_head_bot_check">YouTube has paused requests from this network</string>
     <string name="net_head_rate_limited">Too many requests from this connection</string>
     <string name="net_head_dns_unresolved">Couldn’t look up the address</string>
     <string name="net_head_timed_out">The connection timed out</string>
