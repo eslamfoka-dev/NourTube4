@@ -22,8 +22,8 @@ import com.nourtube.app.core.common.NetworkFailureKind
  */
 @StringRes
 fun networkFailureMessageRes(kind: NetworkFailureKind, vpnActive: Boolean): Int = when (kind) {
-    NetworkFailureKind.VPN_IP_REJECTED ->
-        if (vpnActive) R.string.net_vpn_ip_rejected_vpn else R.string.net_vpn_ip_rejected
+    NetworkFailureKind.BOT_CHECK ->
+        if (vpnActive) R.string.net_bot_check_vpn else R.string.net_bot_check
     NetworkFailureKind.RATE_LIMITED ->
         if (vpnActive) R.string.net_rate_limited_vpn else R.string.net_rate_limited
     NetworkFailureKind.DNS_UNRESOLVED ->
@@ -50,7 +50,7 @@ fun networkFailureMessageRes(kind: NetworkFailureKind, vpnActive: Boolean): Int 
 /** The bold line above the message on the player's error screen. */
 @StringRes
 fun networkFailureHeadlineRes(kind: NetworkFailureKind): Int = when (kind) {
-    NetworkFailureKind.VPN_IP_REJECTED -> R.string.net_head_vpn_ip_rejected
+    NetworkFailureKind.BOT_CHECK -> R.string.net_head_bot_check
     NetworkFailureKind.RATE_LIMITED -> R.string.net_head_rate_limited
     NetworkFailureKind.DNS_UNRESOLVED -> R.string.net_head_dns_unresolved
     NetworkFailureKind.TIMED_OUT -> R.string.net_head_timed_out
