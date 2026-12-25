@@ -361,7 +361,7 @@ class PlayerViewModelTest {
             vpnState = FakeVpnState(active = true),
         )
 
-        connection.playbackFailures.emit(NetworkFailureKind.VPN_IP_REJECTED)
+        connection.playbackFailures.emit(NetworkFailureKind.BOT_CHECK)
 
         val state = viewModel.uiState.value as PlayerUiState.Error
         assertTrue(state.message, state.message.contains("VPN server"))
