@@ -175,10 +175,21 @@ class MediaControllerPlayerConnection @Inject constructor(
         val item = activeController?.currentMediaItem
         val state = activeController?.playbackState
         _nowPlaying.value = if (item != null && state != Player.STATE_IDLE && state != Player.STATE_ENDED) {
+            // The item the controller exposes is not guaranteed to be the item playStream set:
+            // a media-source rebuild between here and the player (the ntmerge
+            // MergingMediaSource factory — see MediaHttpFactory — or a switchVariant rebuild)
+            // can surface an item whose mediaId/metadata never made the trip. The connection's
+            // own cache, stamped by playStream/switchVariant from the caller's values, is the
+            // authoritative identity of what is playing; a blank field on the exposed item
+            // falls back to it instead of blanking the snapshot. (An empty id here is what
+            // rendered the mini-player bar empty and made its tap a silent no-op: the bar
+            // navigates with this id, and a blank one is dropped as non-navigable.) A
+            // non-blank item value always wins, so a queue advance to a different video is
+            // picked up exactly as before.
             NowPlaying(
-                videoId = item.mediaId,
-                title = item.mediaMetadata.title?.toString().orEmpty(),
-                channelName = item.mediaMetadata.artist?.toString().orEmpty(),
+                videoId = item.mediaId.takeIf { it.isNotBlank() } ?: currentVideoId.orEmpty(),
+                title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: currentTitle,
+                channelName = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() } ?: currentChannelName,
             )
         } else {
             null
