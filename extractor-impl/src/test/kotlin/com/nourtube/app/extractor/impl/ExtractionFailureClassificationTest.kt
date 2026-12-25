@@ -34,7 +34,7 @@ class ExtractionFailureClassificationTest {
     @Test
     fun `the bot challenge is classified as a rejected exit address`() {
         val error = SignInConfirmNotBotException("Sign in to confirm that you're not a bot")
-        assertEquals(NetworkFailureKind.VPN_IP_REJECTED, classifyExtractionFailure(error))
+        assertEquals(NetworkFailureKind.BOT_CHECK, classifyExtractionFailure(error))
     }
 
     /** It must NOT fall into the generic extraction bucket, which is what the bug was. */
@@ -87,7 +87,7 @@ class ExtractionFailureClassificationTest {
         ).forEach { reason ->
             assertEquals(
                 reason,
-                NetworkFailureKind.VPN_IP_REJECTED,
+                NetworkFailureKind.BOT_CHECK,
                 classifyExtractionFailure(ContentNotAvailableException(reason)),
             )
         }
