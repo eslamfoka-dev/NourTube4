@@ -132,7 +132,7 @@ fun VideoInfoPanel(
         when {
             videoDetails != null -> {
                 TitleAndMetaSection(videoDetails = videoDetails)
-                ActionRow(
+                PlayerActionRows(
                     isLiked = isLiked,
                     onToggleLike = onToggleLike,
                     likeCount = videoDetails.likeCount,
@@ -141,18 +141,15 @@ fun VideoInfoPanel(
                     onDownloadFullVideo = onDownloadFullVideo,
                     onUpgradeClick = onUpgradeClick,
                     onShare = onShare,
-                    besideDownloadActions = besideDownloadActions,
-                )
-                SecondaryActionRow(
                     isBackgroundPlaybackUnlocked = isBackgroundPlaybackUnlocked,
                     onBackground = onBackground,
                     isPopupPlayerUnlocked = isPopupPlayerUnlocked,
                     onPopup = onPopup,
-                    onUpgradeClick = onUpgradeClick,
                     onAddToPlaylist = onAddToPlaylist,
                     isMusicPlayerMode = isMusicPlayerMode,
                     onToggleMusicPlayerMode = onToggleMusicPlayerMode,
                     extraActions = extraActions,
+                    besideDownloadActions = besideDownloadActions,
                 )
                 ChannelRow(
                     details = videoDetails,
@@ -182,6 +179,64 @@ fun VideoInfoPanel(
                 )
             }
         }
+    }
+}
+
+/**
+ * The two action rows ([ActionRow] + [SecondaryActionRow]) as one shared unit — the exact same
+ * buttons, gates and callbacks in both places they appear:
+ *
+ * - under the video, inside [VideoInfoPanel] (portrait/inline), and
+ * - **over the video in fullscreen** (NourTube 4, the owner's request): `PlayerScreen` renders this
+ *   same composable inside the fullscreen overlay, gated by the same `controlsVisible` flag as the
+ *   rest of the chrome, so a tap shows the rows together with the controls and the shared 2-second
+ *   auto-hide takes them away together. One component, one state source — no second copy of the
+ *   row logic to drift out of sync.
+ */
+@Composable
+fun PlayerActionRows(
+    isLiked: Boolean,
+    onToggleLike: () -> Unit,
+    likeCount: Long?,
+    isDownloadsUnlocked: Boolean,
+    isDownloadingFullVideo: Boolean,
+    onDownloadFullVideo: () -> Unit,
+    onUpgradeClick: () -> Unit,
+    onShare: () -> Unit,
+    isBackgroundPlaybackUnlocked: Boolean,
+    onBackground: () -> Unit,
+    isPopupPlayerUnlocked: Boolean,
+    onPopup: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    isMusicPlayerMode: Boolean,
+    onToggleMusicPlayerMode: () -> Unit,
+    modifier: Modifier = Modifier,
+    extraActions: @Composable () -> Unit = {},
+    besideDownloadActions: @Composable () -> Unit = {},
+) {
+    Column(modifier = modifier) {
+        ActionRow(
+            isLiked = isLiked,
+            onToggleLike = onToggleLike,
+            likeCount = likeCount,
+            isDownloadsUnlocked = isDownloadsUnlocked,
+            isDownloadingFullVideo = isDownloadingFullVideo,
+            onDownloadFullVideo = onDownloadFullVideo,
+            onUpgradeClick = onUpgradeClick,
+            onShare = onShare,
+            besideDownloadActions = besideDownloadActions,
+        )
+        SecondaryActionRow(
+            isBackgroundPlaybackUnlocked = isBackgroundPlaybackUnlocked,
+            onBackground = onBackground,
+            isPopupPlayerUnlocked = isPopupPlayerUnlocked,
+            onPopup = onPopup,
+            onUpgradeClick = onUpgradeClick,
+            onAddToPlaylist = onAddToPlaylist,
+            isMusicPlayerMode = isMusicPlayerMode,
+            onToggleMusicPlayerMode = onToggleMusicPlayerMode,
+            extraActions = extraActions,
+        )
     }
 }
 
