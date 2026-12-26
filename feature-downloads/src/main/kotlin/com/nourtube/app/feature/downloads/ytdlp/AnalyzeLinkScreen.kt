@@ -72,6 +72,8 @@ import com.nourtube.app.ytdlp.YtDlpFailure
 fun AnalyzeLinkScreen(
     onBack: () -> Unit,
     onOpenManager: () -> Unit,
+    /** Opens the all-in-one downloader tool (clips / frame / frames from the same link). */
+    onOpenDownloaderTool: () -> Unit = {},
     sharedText: String? = null,
     viewModel: AnalyzeLinkViewModel = hiltViewModel(),
 ) {
@@ -143,6 +145,12 @@ fun AnalyzeLinkScreen(
                     // dark purple that reads as blue on red. White is the readable choice here.
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(contentColor = androidx.compose.ui.graphics.Color.White),
                 ) { Text(stringResource(R.string.ytdl_analyze)) }
+                Spacer(Modifier.height(8.dp))
+                // Same link, more than whole-file downloads: clips, a frame, or all frames.
+                OutlinedButton(
+                    onClick = onOpenDownloaderTool,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.dl_tool_title)) }
             }
 
             Spacer(Modifier.height(12.dp))

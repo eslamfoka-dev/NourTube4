@@ -1416,6 +1416,7 @@ private fun NourTubeScaffold(
                 com.nourtube.app.feature.downloads.ytdlp.AnalyzeLinkScreen(
                     onBack = { navController.popBackStack() },
                     onOpenManager = { navController.navigate(ROUTE_DOWNLOAD_MANAGER) { launchSingleTop = true } },
+                    onOpenDownloaderTool = { navController.navigate(ROUTE_DOWNLOADER_TOOL) { launchSingleTop = true } },
                     sharedText = linkDownloadText,
                 )
             }

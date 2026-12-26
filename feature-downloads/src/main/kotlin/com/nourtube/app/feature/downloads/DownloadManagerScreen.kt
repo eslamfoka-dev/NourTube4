@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -316,7 +317,6 @@ fun DownloadManagerScreen(
                     // TikTok tab.
                     DropdownMenuItem(text = { Text(stringResource(R.string.fav_title)) }, onClick = { menuOpen = false; onOpenFavorites() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ytdl_open_link)) }, onClick = { menuOpen = false; onOpenLinkDownload() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.dl_tool_open)) }, onClick = { menuOpen = false; onOpenDownloaderTool() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.dl_whatsapp_saver)) }, onClick = { menuOpen = false; onOpenWhatsAppSaver() })
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text(stringResource(R.string.dlm_pause_all)) }, onClick = { menuOpen = false; viewModel.pauseAll() })
@@ -326,6 +326,15 @@ fun DownloadManagerScreen(
                     DropdownMenuItem(text = { Text(stringResource(R.string.dlm_settings)) }, onClick = { menuOpen = false; showSettings = true })
                 }
             }
+        }
+
+        // The all-in-one downloader tool gets its own clear button under the bar (Islam's call,
+        // 2026-12-26) — not buried in the overflow menu like the other navigation entries.
+        Button(
+            onClick = onOpenDownloaderTool,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            Text(stringResource(R.string.dl_tool_title))
         }
 
         if (showSearch) {

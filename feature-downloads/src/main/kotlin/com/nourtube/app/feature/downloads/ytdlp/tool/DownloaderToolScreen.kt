@@ -30,8 +30,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.nourtube.app.feature.downloads.R
 
 /**
  * شاشة أداة التنزيل بالتبويبات الخمسة: كامل/صوت/لقطة/صورة/فريمات (حصة Claude).
@@ -54,7 +56,7 @@ fun DownloaderToolScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("أداة التنزيل", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.dl_tool_title), style = MaterialTheme.typography.headlineSmall)
 
         Row(
             modifier = Modifier.fillMaxWidth(),

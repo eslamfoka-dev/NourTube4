@@ -1,12 +1,12 @@
 package com.nourtube.app.ytdlp
 
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.ffmpeg.FFmpegRequest
+import android.content.Context
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Inject
@@ -96,6 +96,7 @@ interface ClipEngine {
 
 @Singleton
 class YoutubeDlClipEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val engine: YtDlpEngine,
 ) : ClipEngine {
 
@@ -361,11 +362,31 @@ class YoutubeDlClipEngine @Inject constructor(
 
     /**
      * Runs FFmpeg with an argument list (never a shell string, so paths with spaces or quotes
-     * are safe). This is the one place that touches the youtubedl-android FFmpeg API; if a
-     * library upgrade changes it, only this function changes.
+     * are safe). This is the one place that touches the bundled FFmpeg binary; if a library
+     * upgrade changes it, only this function changes.
+     *
+     * The bundled youtubedl-android 0.18.1 has NO FFmpeg execution API (its `FFmpeg` class only
+     * unpacks the binary), so this runs the binary directly — the same `libffmpeg.so` in the
+     * native library dir that YoutubeDL itself passes to yt-dlp as `--ffmpeg-location`. Its
+     * shared libraries are the ones FFmpeg.init() extracted under
+     * `youtubedl-android/packages/ffmpeg/usr/lib`, put on LD_LIBRARY_PATH exactly as
+     * YoutubeDL does for its own processes.
      */
     private fun runFfmpeg(args: List<String>) {
-        FFmpeg.getInstance().execute(FFmpegRequest(*args.toTypedArray()))
+        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        val libs = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+        val process = ProcessBuilder(listOf(ffmpeg.absolutePath) + args)
+            .redirectErrorStream(true)
+            .apply {
+                environment()["LD_LIBRARY_PATH"] =
+                    listOf(libs.absolutePath, context.applicationInfo.nativeLibraryDir).joinToString(":")
+            }
+            .start()
+        // Drain before waitFor: a full pipe would deadlock the child.
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0) {
+            throw YtDlpException(YtDlpFailure.UNKNOWN, "FFmpeg failed: ${output.takeLast(300)}")
+        }
     }
 
     /** Same kill-on-cancel pattern as YoutubeDlAndroidEngine: `execute` blocks its thread. */
