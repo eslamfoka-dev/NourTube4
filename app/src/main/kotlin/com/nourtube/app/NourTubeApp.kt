@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ConnectedTv
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.CircularProgressIndicator
@@ -171,6 +173,8 @@ private const val ROUTE_INSTALL_QR = "installQr"
 private const val ROUTE_DOWNLOAD_MANAGER = "downloadManager"
 /** "Download from a link" (yt-dlp): paste/share any public video link, pick a quality. */
 private const val ROUTE_LINK_DOWNLOAD = "linkDownload"
+/** The all-in-one downloader tool (JIMMI): full video / audio / clips / frame / frames from one link. */
+private const val ROUTE_DOWNLOADER_TOOL = "downloaderTool"
 /** Saved links ("Save to favorites" share option, or the Analyze screen's star button). */
 private const val ROUTE_LINK_FAVORITES = "linkFavorites"
 private const val ROUTE_SETTINGS = "settings"
@@ -1401,6 +1405,7 @@ private fun NourTubeScaffold(
                     onBack = { navController.popBackStack() },
                     onOpenWhatsAppSaver = { navController.navigate(ROUTE_WHATSAPP) },
                     onOpenLinkDownload = { navController.navigate(ROUTE_LINK_DOWNLOAD) },
+                    onOpenDownloaderTool = { navController.navigate(ROUTE_DOWNLOADER_TOOL) },
                     onOpenFavorites = { navController.navigate(ROUTE_LINK_FAVORITES) },
                 )
             }
@@ -1413,6 +1418,15 @@ private fun NourTubeScaffold(
                     onOpenManager = { navController.navigate(ROUTE_DOWNLOAD_MANAGER) { launchSingleTop = true } },
                     sharedText = linkDownloadText,
                 )
+            }
+            composable(ROUTE_DOWNLOADER_TOOL) {
+                val toolViewModel: com.nourtube.app.feature.downloads.ytdlp.tool.DownloaderToolViewModel = hiltViewModel()
+                Column {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    }
+                    com.nourtube.app.feature.downloads.ytdlp.tool.DownloaderToolScreen(viewModel = toolViewModel)
+                }
             }
             composable(ROUTE_SETTINGS) {
                 AppSettingsScreen(

@@ -15,7 +15,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** What kind of thing a download is — drives the label in the Download Manager (Round 21). */
-enum class DownloadKind { VIDEO, AUDIO, STREAM, FILE }
+enum class DownloadKind {
+    VIDEO, AUDIO, STREAM, FILE,
+
+    /** A cut segment of a video (the download tool's clip tab), possibly several merged into one file. */
+    CLIP,
+
+    /** A single image: a frame grabbed at a moment, or an image collected from a web page. */
+    IMAGE,
+
+    /** A whole video exported as frames (an archive of images). */
+    FRAMES,
+}
 
 /** One remembered download: the WorkManager job [workId] plus display info. */
 data class DownloadEntry(

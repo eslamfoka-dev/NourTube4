@@ -49,7 +49,17 @@ class AnalyzeLinkViewModel @Inject constructor(
     private val downloads: LinkDownloadQueue,
     youtube: YoutubeDownloadProbe,
     private val favorites: com.nourtube.app.feature.downloads.favorites.Favorites,
+    private val linkHistory: LinkHistory,
 ) : ViewModel() {
+
+    /** Links opened in this tool before, newest first; tapping one re-opens it. */
+    val history: StateFlow<List<LinkHistoryEntry>> = linkHistory.entries
+
+    fun openHistory(entry: LinkHistoryEntry) = analyzeShared(entry.url)
+
+    fun removeHistory(entry: LinkHistoryEntry) = linkHistory.remove(entry.url)
+
+    fun clearHistory() = linkHistory.clear()
 
     private val analyzer = LinkAnalyzer(engine, youtube)
 
@@ -93,10 +103,15 @@ class AnalyzeLinkViewModel @Inject constructor(
         }
         analyzeJob?.cancel()
         lastAnalyzedUrl = url
+        // The link counts as "opened" the moment the user checks it, even if the check then
+        // fails; a successful analysis enriches the same history row with title/site/thumbnail.
+        linkHistory.record(url)
         _state.update { it.copy(input = url, phase = AnalyzeUiState.Phase.Analyzing) }
         analyzeJob = viewModelScope.launch {
             val phase = try {
-                AnalyzeUiState.Phase.Ready(analyzer.analyze(url))
+                val media = analyzer.analyze(url)
+                linkHistory.record(url, media.title, media.site, media.thumbnailUrl)
+                AnalyzeUiState.Phase.Ready(media)
             } catch (e: YtDlpException) {
                 AnalyzeUiState.Phase.Error(e.failure, e.detail)
             }

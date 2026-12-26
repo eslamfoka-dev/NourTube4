@@ -12,6 +12,12 @@
     <string name="dl_kind_audio">صوت</string>
     <string name="dl_kind_stream">IPTV</string>
     <string name="dl_kind_file">خارجي</string>
+    <string name="dl_kind_clip">لقطة</string>
+    <string name="dl_kind_image">صورة</string>
+    <string name="dl_kind_frames">فريمات</string>
+    <string name="ytdl_history">روابط اتفتحت</string>
+    <string name="ytdl_history_clear">مسح الكل</string>
+    <string name="ytdl_history_remove">إزالة من السجل</string>
     <string name="dl_status_queued">في الانتظار</string>
     <string name="dl_status_downloading_pct">جارٍ التنزيل %1$d%%</string>
     <string name="dl_status_downloading">جارٍ التنزيل…</string>
@@ -39,6 +45,19 @@
     <string name="ytdl_channel_name">تحميلات الروابط</string>
     <string name="ytdl_preparing">جارٍ التجهيز…</string>
     <string name="ytdl_open_link">تحميل من رابط</string>
+    <string name="dl_tool_open">أداة التنزيل</string>
+    <!-- اختيار جماعي (بلاي ليست/قناة) — الترجمات من مسودة رقم 2 -->
+    <string name="dl_bulk_counter">المحدد %1$d من %2$d</string>
+    <string name="dl_bulk_select_all">تحديد الكل</string>
+    <string name="dl_bulk_clear">إلغاء التحديد</string>
+    <string name="dl_bulk_cap_reached">وصلت لحد %1$d عنصر في الدفعة الواحدة</string>
+    <string name="dl_bulk_unavailable">غير متاح (خاص أو محذوف)</string>
+    <string name="dl_bulk_duplicate">مكرر في القائمة</string>
+    <string name="dl_bulk_live">بث مباشر — لا يُنزَّل جماعيًا</string>
+    <string name="dl_bulk_load_more">تحميل المزيد</string>
+    <string name="dl_bulk_loading">جارٍ التحميل…</string>
+    <string name="dl_bulk_audio_only">صوت فقط</string>
+    <string name="dl_bulk_download">تنزيل %1$d عنصر</string>
     <string name="ytdl_err_private">هذا الفيديو خاص.</string>
     <string name="ytdl_err_login">هذا الفيديو يتطلب تسجيل الدخول، لذلك لا يمكن تحميله.</string>
     <string name="ytdl_err_age">هذا الفيديو مقيّد بالعمر ويتطلب تسجيل الدخول.</string>

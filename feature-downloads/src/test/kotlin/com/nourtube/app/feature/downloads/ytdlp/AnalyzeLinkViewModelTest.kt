@@ -49,7 +49,7 @@ class AnalyzeLinkViewModelTest {
     private class FakeQueue : LinkDownloadQueue {
         val enqueued = mutableListOf<Pair<AnalyzedMedia, QualityOption>>()
         val cancelled = mutableListOf<String>()
-        override fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String?): String {
+        override fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String?, kind: com.nourtube.app.feature.downloads.DownloadKind?): String {
             enqueued += media to option
             return "job-${enqueued.size}"
         }
@@ -109,7 +109,17 @@ class AnalyzeLinkViewModelTest {
         override fun removeAll() = Unit
     }
 
+    private class FakeHistory : LinkHistory {
+        override val entries = kotlinx.coroutines.flow.MutableStateFlow<List<LinkHistoryEntry>>(emptyList())
+        override fun record(url: String, title: String?, site: String?, thumbnailUrl: String?) {
+            entries.value = upsertLinkHistory(entries.value, LinkHistoryEntry(url, title, site, thumbnailUrl, entries.value.size + 1L))
+        }
+        override fun remove(url: String) { entries.value = entries.value.filterNot { it.url == url } }
+        override fun clear() { entries.value = emptyList() }
+    }
+
     private val favs = FakeFavorites()
+    private val history = FakeHistory()
 
     @Test
     fun `add to favorites saves the analyzed media once`() {
@@ -155,7 +165,7 @@ class AnalyzeLinkViewModelTest {
     @Test
     fun `picking a quality enqueues exactly that option`() {
         val queue = FakeQueue()
-        val vm = AnalyzeLinkViewModel(FakeEngine { media }, queue, NoYoutube, favs)
+        val vm = AnalyzeLinkViewModel(FakeEngine { media }, queue, NoYoutube, favs, history)
         vm.analyzeShared("https://x/v")
         vm.download(option)
         assertEquals(listOf(media to option), queue.enqueued)
@@ -164,7 +174,7 @@ class AnalyzeLinkViewModelTest {
     @Test
     fun `undo from the snackbar cancels that exact job`() {
         val queue = FakeQueue()
-        val vm = AnalyzeLinkViewModel(FakeEngine { media }, queue, NoYoutube, favs)
+        val vm = AnalyzeLinkViewModel(FakeEngine { media }, queue, NoYoutube, favs, history)
         vm.analyzeShared("https://x/v")
         vm.download(option)
         vm.cancelDownload("job-1")
@@ -199,5 +209,15 @@ class AnalyzeLinkViewModelTest {
         vm.analyzeShared("https://x/v")
         assertEquals(2, engine.analyzed.size)
         assertEquals(AnalyzeUiState.Phase.Ready(media), vm.state.value.phase)
+    }
+
+    @Test
+    fun `analyzing a link records it in history enriched with its title`() {
+        val vm = AnalyzeLinkViewModel(FakeEngine { media }, FakeQueue(), NoYoutube, favs, history)
+        vm.analyzeShared("https://x/v")
+        assertEquals(1, history.entries.value.size)
+        assertEquals("https://x/v", history.entries.value[0].url)
+        assertEquals("Title", history.entries.value[0].title)
+        assertEquals("Site", history.entries.value[0].site)
     }
 }

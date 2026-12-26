@@ -12,6 +12,12 @@
     <string name="dl_kind_audio">Audio</string>
     <string name="dl_kind_stream">IPTV</string>
     <string name="dl_kind_file">External</string>
+    <string name="dl_kind_clip">Clip</string>
+    <string name="dl_kind_image">Image</string>
+    <string name="dl_kind_frames">Frames</string>
+    <string name="ytdl_history">Opened links</string>
+    <string name="ytdl_history_clear">Clear</string>
+    <string name="ytdl_history_remove">Remove from history</string>
     <string name="dl_status_queued">Queued</string>
     <string name="dl_status_downloading_pct">Downloading %1$d%%</string>
     <string name="dl_status_downloading">Downloading…</string>
@@ -39,6 +45,19 @@
     <string name="ytdl_channel_name">Link downloads</string>
     <string name="ytdl_preparing">Preparing…</string>
     <string name="ytdl_open_link">Download from link</string>
+    <string name="dl_tool_open">Downloader tool</string>
+    <!-- Bulk (playlist/channel) selection, from Muse 2's strings-bulk.xml -->
+    <string name="dl_bulk_counter">Selected %1$d / %2$d</string>
+    <string name="dl_bulk_select_all">Select all</string>
+    <string name="dl_bulk_clear">Clear</string>
+    <string name="dl_bulk_cap_reached">Batch limit reached: %1$d items</string>
+    <string name="dl_bulk_unavailable">Unavailable (private or deleted)</string>
+    <string name="dl_bulk_duplicate">Duplicate in list</string>
+    <string name="dl_bulk_live">Live stream — not bulk-downloadable</string>
+    <string name="dl_bulk_load_more">Load more</string>
+    <string name="dl_bulk_loading">Loading…</string>
+    <string name="dl_bulk_audio_only">Audio only</string>
+    <string name="dl_bulk_download">Download %1$d items</string>
     <string name="ytdl_err_private">This video is private.</string>
     <string name="ytdl_err_login">This video needs a login, so it can’t be downloaded.</string>
     <string name="ytdl_err_age">This video is age-restricted and needs a login.</string>

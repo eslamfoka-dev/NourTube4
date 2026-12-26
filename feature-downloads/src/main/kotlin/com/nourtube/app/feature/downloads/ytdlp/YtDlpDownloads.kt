@@ -25,9 +25,32 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Starts and controls link downloads. An interface so the screens' ViewModels are testable without WorkManager. */
+/** One item of a bulk download (a playlist/channel pick, or media collected from a web page). */
+data class BatchDownloadItem(
+    val media: AnalyzedMedia,
+    val option: QualityOption,
+    val kind: DownloadKind? = null,
+)
+
+/** Hard cap for one bulk pick, as specified for playlist/channel downloads. */
+const val MAX_BATCH_DOWNLOADS = 200
+
 interface LinkDownloadQueue {
-    /** Starts a download and returns its job key (stable across pause and resume). */
-    fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String? = null): String
+    /**
+     * Starts a download and returns its job key (stable across pause and resume). Every job is
+     * recorded in the unified [DownloadRegistry], so it shows in the Download Manager (ملفاتي)
+     * with pause/resume/open/delete, whatever tab of the tool started it. [kind] says what the
+     * job produces (clip / image / frames); null derives video/audio from [option].
+     */
+    fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String? = null, kind: DownloadKind? = null): String
+
+    /**
+     * Bulk download: enqueues each picked item as its own job (so each appears, progresses and
+     * can be paused/cancelled separately in the Download Manager), at most [MAX_BATCH_DOWNLOADS]
+     * items per pick. Returns the job keys, in pick order.
+     */
+    fun enqueueBatch(items: List<BatchDownloadItem>, userAgent: String? = null): List<String> =
+        items.take(MAX_BATCH_DOWNLOADS).map { enqueue(it.media, it.option, userAgent, it.kind) }
     fun pause(key: String)
     fun resume(key: String)
     /** Stops the job, deletes its partial file and forgets it. */
@@ -71,7 +94,7 @@ class YtDlpDownloads @Inject constructor(
         }
     }
 
-    override fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String?): String {
+    override fun enqueue(media: AnalyzedMedia, option: QualityOption, userAgent: String?, kind: DownloadKind?): String {
         val audioOnly = option.kind == QualityOption.Kind.AUDIO
         val key = UUID.randomUUID().toString()
         val job = LinkJob(
@@ -84,11 +107,12 @@ class YtDlpDownloads @Inject constructor(
             estimatedBytes = option.estimatedBytes,
             workId = "",
             userAgent = userAgent,
+            kind = kind ?: if (audioOnly) DownloadKind.AUDIO else DownloadKind.VIDEO,
         )
         val workId = startWork(job)
         store.upsert(job.copy(workId = workId.toString()))
         val label = if (audioOnly) media.title else "${media.title} (${option.label})"
-        registry.record(workId, label, if (audioOnly) DownloadKind.AUDIO else DownloadKind.VIDEO)
+        registry.record(workId, label, job.kind)
         return key
     }
 
@@ -114,6 +138,7 @@ class YtDlpDownloads @Inject constructor(
             estimatedBytes = null,
             workId = "",
             userAgent = userAgent,
+            kind = kind,
         )
         val workId = startWork(job)
         store.upsert(job.copy(workId = workId.toString()))

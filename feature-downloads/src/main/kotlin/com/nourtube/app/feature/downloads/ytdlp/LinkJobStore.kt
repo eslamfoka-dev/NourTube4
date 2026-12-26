@@ -37,6 +37,10 @@ data class LinkJob(
     val savedUri: String? = null,
     /** Sent to the server as the User-Agent (IPTV portals require their player's). */
     val userAgent: String? = null,
+    /** What this job produces (clip / image / frames / ...), so the Download Manager labels it right. */
+    val kind: com.nourtube.app.feature.downloads.DownloadKind =
+        if (audioOnly) com.nourtube.app.feature.downloads.DownloadKind.AUDIO
+        else com.nourtube.app.feature.downloads.DownloadKind.VIDEO,
 )
 
 /** Persists [LinkJob]s in SharedPreferences, as one JSON array. */
@@ -83,6 +87,7 @@ fun encodeLinkJobs(jobs: Collection<LinkJob>): String = buildJsonArray {
                 put("paused", j.paused)
                 j.savedUri?.let { put("saved", it) }
                 j.userAgent?.let { put("ua", it) }
+                put("kind", j.kind.name)
             },
         )
     }
@@ -105,6 +110,14 @@ fun decodeLinkJobs(text: String?): List<LinkJob> {
             paused = (o["paused"] as? JsonPrimitive)?.booleanOrNull ?: false,
             savedUri = o.s("saved"),
             userAgent = o.s("ua"),
+            // Jobs saved before kinds existed keep the audio/video default from the constructor.
+            kind = o.s("kind")?.let {
+                runCatching { com.nourtube.app.feature.downloads.DownloadKind.valueOf(it) }.getOrNull()
+            } ?: if ((o["audio"] as? JsonPrimitive)?.booleanOrNull == true) {
+                com.nourtube.app.feature.downloads.DownloadKind.AUDIO
+            } else {
+                com.nourtube.app.feature.downloads.DownloadKind.VIDEO
+            },
         )
     }
 }

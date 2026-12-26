@@ -271,6 +271,8 @@ fun DownloadManagerScreen(
     onOpenWhatsAppSaver: () -> Unit = {},
     /** Opens "Download from a link" (yt-dlp: paste any public video link and pick a quality). */
     onOpenLinkDownload: () -> Unit = {},
+    /** Opens the all-in-one downloader tool (full video / audio / clips / frame / frames). */
+    onOpenDownloaderTool: () -> Unit = {},
     /** Opens Favorites (links saved from the share sheet or the Analyze screen). */
     onOpenFavorites: () -> Unit = {},
     viewModel: DownloadManagerViewModel = hiltViewModel(),
@@ -314,6 +316,7 @@ fun DownloadManagerScreen(
                     // TikTok tab.
                     DropdownMenuItem(text = { Text(stringResource(R.string.fav_title)) }, onClick = { menuOpen = false; onOpenFavorites() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ytdl_open_link)) }, onClick = { menuOpen = false; onOpenLinkDownload() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.dl_tool_open)) }, onClick = { menuOpen = false; onOpenDownloaderTool() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.dl_whatsapp_saver)) }, onClick = { menuOpen = false; onOpenWhatsAppSaver() })
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text(stringResource(R.string.dlm_pause_all)) }, onClick = { menuOpen = false; viewModel.pauseAll() })
@@ -515,6 +518,9 @@ private fun kindLabel(kind: DownloadKind): String = when (kind) {
     DownloadKind.AUDIO -> stringResource(R.string.dl_kind_audio)
     DownloadKind.STREAM -> stringResource(R.string.dl_kind_stream)
     DownloadKind.FILE -> stringResource(R.string.dl_kind_file)
+    DownloadKind.CLIP -> stringResource(R.string.dl_kind_clip)
+    DownloadKind.IMAGE -> stringResource(R.string.dl_kind_image)
+    DownloadKind.FRAMES -> stringResource(R.string.dl_kind_frames)
 }
 
 /** `@Composable` for the same reason as [kindLabel]. */

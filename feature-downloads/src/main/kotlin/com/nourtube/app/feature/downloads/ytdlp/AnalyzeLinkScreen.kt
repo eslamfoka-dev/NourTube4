@@ -76,6 +76,7 @@ fun AnalyzeLinkScreen(
     viewModel: AnalyzeLinkViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     val engineUpdating by viewModel.engineUpdating.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -146,7 +147,15 @@ fun AnalyzeLinkScreen(
 
             Spacer(Modifier.height(12.dp))
             when (val phase = state.phase) {
-                AnalyzeUiState.Phase.Idle -> IdleHint()
+                AnalyzeUiState.Phase.Idle -> Column {
+                    IdleHint()
+                    LinkHistorySection(
+                        entries = history,
+                        onOpen = viewModel::openHistory,
+                        onRemove = viewModel::removeHistory,
+                        onClear = viewModel::clearHistory,
+                    )
+                }
                 AnalyzeUiState.Phase.Analyzing -> Analyzing(engineUpdating)
                 is AnalyzeUiState.Phase.Ready -> ReadyList(phase.media, viewModel::download, viewModel::addToFavorites)
                 is AnalyzeUiState.Phase.Error -> ErrorCard(
