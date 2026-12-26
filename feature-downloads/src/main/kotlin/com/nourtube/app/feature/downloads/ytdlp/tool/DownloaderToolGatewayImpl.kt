@@ -183,7 +183,7 @@ class DownloaderToolGatewayImpl @Inject constructor(
     /** مجلد مخرجات الأداة: التخزين الخارجي الخاص بالتطبيق، والداخلي لو الخارجي مش متاح. */
     private fun toolDir(): File = context.getExternalFilesDir(null) ?: context.filesDir
 
-    private fun optionDetail(option: QualityOption): String {
+    private fun optionDetail(option: QualityOption): String? {
         val size = option.estimatedBytes?.let { bytes ->
             if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / (1024.0 * 1024.0)) else "${bytes / 1024} KB"
         }
